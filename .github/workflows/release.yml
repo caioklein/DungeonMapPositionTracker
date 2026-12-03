@@ -1,0 +1,49 @@
+name: Release Dungeon Map Position Tracker
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check release metadata
+        id: metadata
+        shell: bash
+        env:
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+        run: |
+          version=$(sed -n 's/^## Version: //p' DungeonMapPositionTracker.toc | tr -d '\r')
+          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::The tag must match the version in DungeonMapPositionTracker.toc."
+            exit 1
+          fi
+          if [[ -n "$CURSEFORGE_PROJECT_ID" && ! "$CURSEFORGE_PROJECT_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::CURSEFORGE_PROJECT_ID must be a numeric project ID."
+            exit 1
+          fi
+          if [[ -n "$CURSEFORGE_PROJECT_ID" ]]; then
+            echo "args=-p $CURSEFORGE_PROJECT_ID" >> "$GITHUB_OUTPUT"
+          else
+            echo "args=-L" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub release only. Set CURSEFORGE_PROJECT_ID and CF_API_TOKEN to enable CurseForge uploads."
+          fi
+
+      - name: Package and publish
+        uses: BigWigsMods/packager@v2
+        with:
+          args: ${{ steps.metadata.outputs.args }}
+          pandoc: 'false'
+        env:
+          GH_API_TOKEN: ${{ github.token }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}

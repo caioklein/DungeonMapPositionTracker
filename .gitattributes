@@ -1,0 +1,11 @@
+* text=auto
+*.lua text eol=lf
+*.toc text eol=lf
+*.tga -text
+*.blp -text
+
+/.github export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
+/.pkgmeta export-ignore
+/RELEASING.md export-ignore
