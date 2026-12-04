@@ -2,8 +2,10 @@ local _, atlas = ...
 local locator = atlas.NavigationLocator
 local directPosition = atlas.Position
 local lastFloor, nextFloor, nextFloorSince, lastInstance
+local lastHeight, lastHeightError, lostSince, nearbyTerrain
 local direct, nextDirect = nil, 0
 local status
+local RECOVERY_DELAY = 1
 
 local function normalized(bounds, x, y)
     local n, w, s, e = unpack(bounds)
@@ -75,7 +77,7 @@ local function relativeHeight(registration, z, error)
     return 0
 end
 
-local function choose(dungeon, registrations, x, y, z, fix, manual)
+local function choose(dungeon, registrations, x, y, z, fix, manual, previousFloor, terrainRadius)
     local hint = atlas.SuggestFloor(dungeon)
     local candidates, highest, second, previous, manualResult = 0
     for index, floor in ipairs(dungeon.floors) do
@@ -85,7 +87,7 @@ local function choose(dungeon, registrations, x, y, z, fix, manual)
             if px then
                 local score
                 if area.terrain then
-                    score = atlas.TerrainScore(area, u, v, z, fix.zError)
+                    score = atlas.TerrainScore(area, u, v, z, fix.zError, terrainRadius)
                     if score == 0 then score = -16 end
                 else
                     score = footprintScore(area.footprint, u, v) + relativeHeight(area, z, fix.zError)
@@ -96,7 +98,7 @@ local function choose(dungeon, registrations, x, y, z, fix, manual)
                 end
                 if hint == floor and not area.terrain then score = score + 20 end
                 local result = { index = index, x = px, y = py, score = score }
-                if index == lastFloor then previous = result end
+                if index == previousFloor then previous = result end
                 if index == manual then manualResult = result end
                 if not highest or score > highest.score then
                     highest, second = result, highest
@@ -109,6 +111,12 @@ local function choose(dungeon, registrations, x, y, z, fix, manual)
     end
     if not highest or (dungeon.terrainTracking and highest.score <= 0) then
         status = "Position is outside the registered map pages"
+        return nil, nil, true
+    end
+    if terrainRadius then
+        if highest.score >= 5 and (not second or highest.score - second.score >= 3) then
+            return highest, true
+        end
         return
     end
     if candidates == 1 or highest.score - second.score >= 3 then return highest end
@@ -117,9 +125,23 @@ local function choose(dungeon, registrations, x, y, z, fix, manual)
     status = "Floors overlap here. Choose a floor to show your position."
 end
 
+local function isRecovering(now)
+    return lostSince and now - lostSince >= RECOVERY_DELAY
+end
+
+local function markLost(now, retryRanges)
+    nextFloor, nextFloorSince = nil, nil
+    lostSince = lostSince or now
+    if isRecovering(now) then
+        lastFloor, lastHeight, lastHeightError = nil, nil, nil
+        if retryRanges then locator.Reacquire() end
+    end
+end
+
 function atlas.StopNavigation()
     locator.Stop()
     lastFloor, nextFloor, nextFloorSince, lastInstance = nil, nil, nil, nil
+    lastHeight, lastHeightError, lostSince, nearbyTerrain = nil, nil, nil, nil
     direct, nextDirect, status = nil, 0, nil
 end
 
@@ -139,10 +161,12 @@ function atlas.UpdateNavigation(dungeon)
     local now = GetTime()
     if now >= nextDirect then
         nextDirect = now + 0.10
-        local index, x, y, method = directPosition(dungeon)
+        local index, x, y, method, nearby = directPosition(dungeon, nearbyTerrain or isRecovering(now))
         if index then
             if not direct then locator.Stop() end
             direct = { index, x, y, method }
+            lastFloor, lostSince, nearbyTerrain = index, nil, nearby
+            lastHeight, lastHeightError, nextFloor, nextFloorSince = nil, nil, nil, nil
         else
             direct = nil
         end
@@ -157,17 +181,38 @@ function atlas.Position(dungeon, manual)
     if direct then return unpack(direct) end
     local x, y, z, fix = locator.Fix()
     local registrations = atlas.calibration[dungeon.id]
-    if not x or not registrations then return end
-    local result, estimated = choose(dungeon, registrations, x, y, z, fix, manual)
-    if not result then return end
+    if not registrations then return end
     local now = GetTime()
+    if not x then
+        markLost(now, true)
+        return
+    end
+
+    -- A sizeable, well-measured elevation change can land far from any
+    -- mapped stairs. Old floor preferences are unreliable after that jump.
+    local previousFloor = lastFloor
+    if lastHeight and math.abs(z - lastHeight) > math.max(10, 2 * (fix.zError + lastHeightError)) then
+        previousFloor = nil
+    end
+    local result, estimated, outside = choose(dungeon, registrations, x, y, z, fix, manual, previousFloor)
+    local nearby
+    if not result and dungeon.terrainTracking and (nearbyTerrain or isRecovering(now)) and fix.zError <= 16 then
+        result, estimated = choose(dungeon, registrations, x, y, z, fix, nil, nil, 2)
+        nearby = result ~= nil
+    end
+    if not result then
+        markLost(now, fix.zError > 16 or outside)
+        return
+    end
+    status, lostSince, nearbyTerrain = nil, nil, nearby
     if lastFloor and result.index ~= lastFloor and result.index ~= manual then
-        if result.index ~= nextFloor then nextFloor, nextFloorSince = result.index, now end
-        if now - nextFloorSince < 0.22 then
+        if result.index ~= nextFloor then nextFloor, nextFloorSince = result.index, fix.when end
+        if fix.when - nextFloorSince < 0.22 then
             status = "Checking floor transition"
             return
         end
     end
     lastFloor, nextFloor = result.index, nil
+    lastHeight, lastHeightError = z, fix.zError
     return result.index, result.x, result.y, estimated and "Navigation distance (floor estimated)" or "Navigation distance"
 end

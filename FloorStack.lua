@@ -375,6 +375,15 @@ function Stack:CenterOn(index, u, v, landingScale)
     self.landingScale = landingScale
 end
 
+function Stack:Follow(u, v, previousScale)
+    if not previousScale and self.center and self.center[1] == u and self.center[2] == v
+        and self.panX == 0 and self.panY == 0 then return false end
+    self.center = { u, v }
+    self.panX, self.panY = 0, 0
+    if self.focused then self.landingScale = previousScale end
+    return true
+end
+
 function Stack:Rotate(dx, dy)
     self.yaw = self.yaw + dx * 0.009
     self.tilt = clamp(self.tilt - dy * 0.002, 0.19, 0.65)

@@ -249,6 +249,7 @@ local updateTracking, renderFloor, selectFloor, switchView
 local refreshBosses, lootPane, lootBoss
 local lastVisit, lastFloor
 local stackActive, stackAvailable
+local follow
 local stack = atlas.NewFloorStack(canvas, function(index) selectFloor(index) end)
 
 local function finishFloorMotion()
@@ -453,6 +454,23 @@ local function fitPage()
     progress.zoom, progress.offsetX, progress.offsetY = 1, 0, 0
 end
 
+local function centerPlayerView(x, y, previousScale)
+    if stackActive then return stack:Follow(x, y, previousScale) end
+    local scale = math.min(canvas:GetWidth() / floor.width, canvas:GetHeight() / floor.height) * progress.zoom
+    local offsetX = (0.5 - x) * floor.width * scale
+    local offsetY = (y - 0.5) * floor.height * scale
+    if offsetX == progress.offsetX and offsetY == progress.offsetY then return false end
+    progress.offsetX, progress.offsetY = offsetX, offsetY
+    return true
+end
+
+local function setFollowing(enabled)
+    if progress.following == enabled then return end
+    progress.following = enabled
+    follow.label:SetText(enabled and "Following" or "Follow")
+    setButtonStyle(follow, enabled and "Selected" or "Follow")
+end
+
 local function focusView(landingX, landingY, previousPageZoom)
     if not floor then return end
     if stackActive then
@@ -475,6 +493,7 @@ end
 
 local function resetView()
     finishFloorMotion()
+    setFollowing(false)
     progress.focused = false
     fitPage()
     stack:Fit()
@@ -494,6 +513,7 @@ modeMenu:Hide()
 
 selectFloor = function(index, landingX, landingY)
     if not dungeon or not dungeon.floors[index] then return end
+    setFollowing(false)
     manualFloor = true
     progress.focused = true
     floorMenu:Hide()
@@ -528,14 +548,14 @@ local floorButton = button(window, "Floor", 76, function()
 end)
 floorButton:SetPoint("TOPRIGHT", worldButton, "TOPLEFT", -8, 0)
 floorMenu:SetPoint("TOPRIGHT", floorButton, "BOTTOMRIGHT", 0, -3)
-local follow = button(window, "Follow", 64, function()
-    manualFloor = false
-    progress.focused = true
-    local suggested = dungeon and visitID and atlas.SuggestFloor(dungeon)
-    updateTracking()
-    if not trackedFloor and suggested and suggested ~= floor then renderFloor(suggested.index) end
-    focusView()
-    layout()
+follow = button(window, "Follow", 64, function()
+    setFollowing(not progress.following)
+    if progress.following then
+        manualFloor = false
+        finishFloorMotion()
+        layout()
+        updateTracking()
+    end
 end)
 setButtonStyle(follow, "Follow")
 follow:SetPoint("TOPRIGHT", floorButton, "TOPLEFT", -6, 0)
@@ -896,6 +916,7 @@ local function rowAt(index)
             return
         end
         if not self.pin then return end
+        setFollowing(false)
         if stackActive then
             progress.focused = true
             stack:CenterOn(floor.index, self.pin.x, self.pin.y)
@@ -1056,8 +1077,16 @@ renderFloor = function(index, landingX, landingY)
     end
     bossList:SetHeight(math.max(#names * 21, 1))
     refreshBosses()
-    if stackActive then stack:Select(index, false) else fitPage() end
-    if progress.focused then focusView(landingX, landingY, previousPageZoom) end
+    if stackActive then
+        stack:Select(index, false)
+    elseif not progress.following then
+        fitPage()
+    end
+    if progress.following then
+        if landingX then centerPlayerView(landingX, landingY, stack.layout and stack.layout.scale) end
+    elseif progress.focused then
+        focusView(landingX, landingY, previousPageZoom)
+    end
     layout()
 end
 
@@ -1093,7 +1122,11 @@ updateTracking = function()
     end
     trackedFloor = index
     setEnabled(follow, visitID ~= nil and dungeon ~= nil)
-    if index and not manualFloor and (not floor or floor.index ~= index) then renderFloor(index) end
+    if index and not manualFloor and (not floor or floor.index ~= index) then
+        renderFloor(index, progress.following and x, progress.following and y)
+    elseif index and progress.following and centerPlayerView(x, y) then
+        layout()
+    end
     if index and floor and (floor.index == index or stackActive and stack:OtherOpacity() > 0)
         and (floor.tiles or floor.texture) then
         player.x, player.y, player.stackFloor = x, y, index
@@ -1106,8 +1139,6 @@ updateTracking = function()
         status:SetTextColor(unpack(palette.muted))
         if index then
             status:SetText("Player on " .. dungeon.floors[index].name)
-        elseif visitID and floor and floor.visual and not stackActive then
-            status:SetText("Use the Windows companion for live position")
         elseif visitID and dungeon then
             status:SetText(atlas.GetNavigationStatus())
         elseif visitID then
@@ -1127,19 +1158,26 @@ canvas:SetScript("OnMouseWheel", function(self, delta)
     if not floor then return end
     finishFloorMotion()
     if stackActive then
-        local x, y = GetCursorPosition()
-        local scale = self:GetEffectiveScale()
-        stack:Zoom(delta, x / scale - self:GetLeft(), self:GetTop() - y / scale)
+        if progress.following then
+            stack:Zoom(delta)
+        else
+            local x, y = GetCursorPosition()
+            local scale = self:GetEffectiveScale()
+            stack:Zoom(delta, x / scale - self:GetLeft(), self:GetTop() - y / scale)
+        end
         layout()
         return
     end
     local ratio = progress.zoom
     progress.zoom = math.max(1, math.min(4, progress.zoom * (1.25 ^ delta)))
     ratio = progress.zoom / ratio
-    local x, y = GetCursorPosition()
-    local scale = self:GetEffectiveScale()
-    local cx, cy = self:GetCenter()
-    x, y = x / scale - cx, y / scale - cy
+    local x, y = 0, 0
+    if not progress.following then
+        x, y = GetCursorPosition()
+        local scale = self:GetEffectiveScale()
+        local cx, cy = self:GetCenter()
+        x, y = x / scale - cx, y / scale - cy
+    end
     progress.offsetX = x - (x - progress.offsetX) * ratio
     progress.offsetY = y - (y - progress.offsetY) * ratio
     layout()
@@ -1168,6 +1206,7 @@ local function show(id, titleOverride)
     dungeon = id and atlas.GetDungeon(id)
     floor, trackedFloor, manualFloor = nil, nil, false
     lootBoss = nil
+    setFollowing(false)
     progress.focused = false
     fitPage()
     stackAvailable = stack:Load(dungeon)
@@ -1430,11 +1469,14 @@ window:SetScript("OnUpdate", function(_, dt)
             progress.dragDistance = progress.dragDistance + math.sqrt(dx * dx + dy * dy)
             if stackActive and progress.dragButton == "RightButton" then
                 stack:Rotate(dx, dy)
-            elseif stackActive then
-                stack:Pan(dx, -dy)
             else
-                progress.offsetX = progress.offsetX + dx
-                progress.offsetY = progress.offsetY + dy
+                setFollowing(false)
+                if stackActive then
+                    stack:Pan(dx, -dy)
+                else
+                    progress.offsetX = progress.offsetX + dx
+                    progress.offsetY = progress.offsetY + dy
+                end
             end
             progress.dragX, progress.dragY = x, y
             layout()

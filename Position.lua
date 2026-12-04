@@ -132,20 +132,21 @@ end
 
 -- The Temple's spiral landings repeat at the same XY. Score the collision
 -- surface in nearby elevation bands as well as its horizontal position.
-function atlas.TerrainScore(registration, x, y, z, uncertainty)
-    if not onFloor(x, y) or not z then return 0 end
+function atlas.TerrainScore(registration, x, y, z, uncertainty, radius)
+    if not (registration and registration.terrain and z and onFloor(x, y)) then return 0 end
+    radius = radius or 1
     local columns, rows = unpack(atlas.coverageGrid)
     local col = math.min(columns, math.floor(x * columns) + 1)
     local row = math.min(rows, math.floor(y * rows) + 1)
     local band = math.floor(z / 6)
     local margin = math.min(3, math.ceil((uncertainty or 0) / 6))
     local best = 0
-    for level = band - 1 - margin, band + 1 + margin do
+    for level = band - radius - margin, band + radius + margin do
         local cells = registration.terrain[level]
         if cells then
             local heightGap = math.max(0, level * 6 - z, z - (level + 1) * 6)
-            for j = math.max(1, row - 1), math.min(rows, row + 1) do
-                for i = math.max(1, col - 1), math.min(columns, col + 1) do
+            for j = math.max(1, row - radius), math.min(rows, row + radius) do
+                for i = math.max(1, col - radius), math.min(columns, col + radius) do
                     if cells:byte((j - 1) * columns + i) == 49 then
                         best = math.max(best, 20 - heightGap * 1.5 - (math.abs(i - col) + math.abs(j - row)) * 4)
                     end
@@ -179,7 +180,27 @@ function atlas.SuggestFloor(dungeon)
     return atlas.SubzoneFloor(dungeon) or (not first or not second or first == second) and (first or second)
 end
 
-function atlas.Position(dungeon)
+local function terrainPosition(dungeon, wx, wy, z, radius)
+    local index, bestX, bestY, highest, second = nil, nil, nil, 0, 0
+    for i, candidate in ipairs(dungeon.floors) do
+        local x, y = worldPoint(candidate, wx, wy, z)
+        local score = atlas.TerrainScore(atlas.calibration[dungeon.id][i], x, y, z, nil, radius)
+        if score > highest then
+            index, bestX, bestY, highest, second = i, x, y, score, highest
+        else
+            second = math.max(second, score)
+        end
+    end
+    if radius then
+        if highest >= 5 and highest - second >= 3 then
+            return index, bestX, bestY, "World coordinates (floor estimated)", true
+        end
+    elseif highest > 0 and highest - second >= 1.5 then
+        return index, bestX, bestY, "World coordinates"
+    end
+end
+
+function atlas.Position(dungeon, recovering)
     local best = C_Map and atlas.Number(query(C_Map.GetBestMapForUnit, "player"))
     local minimap = C_Minimap and atlas.Number(query(C_Minimap.GetUiMapID))
     local first, second = floorForMap(dungeon, best), floorForMap(dungeon, minimap)
@@ -215,17 +236,9 @@ function atlas.Position(dungeon)
     local wx, wy, z, world = worldPosition(best, minimap)
     if wx and world == dungeon.id then
         if dungeon.terrainTracking then
-            local index, bestX, bestY, highest, second = nil, nil, nil, 0, 0
-            for i, candidate in ipairs(dungeon.floors) do
-                local x, y = worldPoint(candidate, wx, wy, z)
-                local score = atlas.TerrainScore(atlas.calibration[dungeon.id][i], x, y, z)
-                if score > highest then
-                    index, bestX, bestY, highest, second = i, x, y, score, highest
-                else
-                    second = math.max(second, score)
-                end
-            end
-            if highest > 0 and highest - second >= 1.5 then return index, bestX, bestY, "World coordinates" end
+            local index, x, y, method = terrainPosition(dungeon, wx, wy, z)
+            if index then return index, x, y, method end
+            if recovering then return terrainPosition(dungeon, wx, wy, z, 2) end
             return
         end
         local matched, hitX, hitY

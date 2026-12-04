@@ -6,6 +6,7 @@ atlas.NavigationLocator = locator
 local MIN_RANGES, MAX_RANGES = 5, 12
 local RANGE_AGE, FIX_AGE = 1.9, 0.35
 local PIN_TIMEOUT, NODE_RETRY = 0.22, 8
+local REACQUIRE_INTERVAL = 2.5
 local context, message
 
 local function call(fn, ...)
@@ -73,6 +74,19 @@ function locator.Stop()
     context, message = nil, nil
 end
 
+function locator.Reacquire()
+    local state = context
+    if not state or state.yielded or state.resume then return end
+    if #state.readings < MIN_RANGES then return end
+    local now = GetTime()
+    if state.reacquiredAt and now - state.reacquiredAt < REACQUIRE_INTERVAL then return end
+
+    -- Keep the current navigation target and retry order. Only the old
+    -- ranges and the motion inferred from them are stale after a drop.
+    state.readings, state.fix, state.reacquiredAt = {}, nil, now
+    message = "Reacquiring player position"
+end
+
 local function length(x, y, z)
     return math.sqrt(x * x + y * y + z * z)
 end
@@ -132,11 +146,10 @@ local function horizontalVelocity(readings, previous, now)
     return vx, vy
 end
 
-local function fit(state, readings, now)
+local function fit(state, readings, now, previous)
     local x, y, z
-    local previous = state.fix
     local vx, vy = horizontalVelocity(readings, previous, now)
-    if previous and now - previous.when < 0.65 then
+    if previous then
         local dt = now - previous.when
         x, y, z = previous.x + vx * dt, previous.y + vy * dt, previous.z
     else
@@ -259,7 +272,10 @@ local function accept(state, range, now)
     end
     table.insert(state.readings, 1, { node = state.node, range = range, when = now, rate = rate })
     if #state.readings < MIN_RANGES then return end
-    local fix = fit(state, state.readings, now)
+    local previous = state.fix
+    if previous and now - previous.when >= 0.65 then previous = nil end
+    local fix = fit(state, state.readings, now, previous)
+    if previous and not fix then fix = fit(state, state.readings, now) end
     if fix then
         state.fix = fix
     elseif state.fix and now - state.fix.when > 0.65 then
@@ -346,5 +362,5 @@ function locator.Status()
         return ("Navigation XYZ %.2f, %.2f, %.2f | %d ranges | residual %.2f yd | height ±%.1f yd")
             :format(x, y, z, fix.count, fix.rms, fix.zError)
     end
-    return message or "Navigation locator idle; open the test map inside a dungeon"
+    return message or "Waiting for a dungeon position"
 end
