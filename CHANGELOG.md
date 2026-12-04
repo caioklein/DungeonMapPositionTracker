@@ -1,3 +1,21 @@
+# 1.1.0
+
+### Maps and controls
+
+- The sidebar lists every boss in the dungeon and highlights the ones on your current floor. Click a boss on another floor to jump to its location, or right-click a name to see its loot.
+- Zoom farther out from small rooms. Map titles recommend 2D for wide outdoor maps and 3D for heavily stacked maps.
+- Open the original parchment in 2D wherever the client provides it. Explore shaded floor shapes in 3D, including new outdoor cutouts for Blackmaw Grove, Shaper's Terrace, and the Wetlands excavation.
+- Read directions in the sidebar for the selected route or area.
+
+### Dungeon routes
+
+- **Blackrock Depths** has 16 mapped areas. Choose a full clear, the lower dungeon, the Emperor shortcut, the Molten Core approach, or a Dark Keeper route.
+- **Blackrock Spire** splits Upper and Lower at the shared entrance. The Upper door, Voone's room, and the Lower return paths have been redrawn.
+- **Blackmaw Hold** starts with Impaan, then Bonesnout and his four Ritualists. Continue through Withermaw's cave, leave by the far opening, and cross the bridge into the lower Hold.
+- **Shaper's Terrace** offers a full circuit and a shorter run through the four Titan control panels to Nanaya. Ravasaur Hunters appear as roaming enemies in the list.
+- **Stratholme** has separate Living and Undead routes. **Maraudon** offers Purple, Orange, the Scepter skip, and a full clear.
+- Pick a wing in **Scarlet Monastery** and **Dire Maul**, a tribute run in **Dire Maul North**, or the guardian and statue routes in **Sunken Temple**.
+
 # 1.0.1
 
 - Tracking samples again after a lost position and checks nearby terrain in Sunken Temple when a landing is just outside the mapped surface.

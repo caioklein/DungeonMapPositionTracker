@@ -36,7 +36,14 @@ end
 function Stack:Plane(index, u, v)
     local plate = self.plates[index]
     local x, y = world(plate, u, v)
-    return self.cosine * x - self.sine * y, (self.sine * x + self.cosine * y) * self.tilt - self.spacing * (index - 1)
+    local level = plate.level or index - 1
+    return self.cosine * x - self.sine * y, (self.sine * x + self.cosine * y) * self.tilt - self.spacing * level
+end
+
+function Stack:Includes(index)
+    local plate = self.plates[index]
+    local active = self.plates[self.selected]
+    return plate and (not active or not active.wing or plate.wing == active.wing)
 end
 
 function Stack:Project(index, u, v)
@@ -112,7 +119,8 @@ function Stack:Load(dungeon)
         local bx, by = world(data, r, b)
         longest = math.max(longest, abs(bx - ax), abs(by - ay))
     end
-    self.spacing = clamp(longest * 0.13, 28, 225)
+    self.selected = dungeon.entryFloor or 1
+    self.spacing = clamp(longest * (dungeon.sectionView and 0.12 or 0.13), 28, dungeon.sectionView and 100 or 225)
     self.connections = getConnections(dungeon)
     self:Fit()
     return #self.plates > 0
@@ -181,7 +189,7 @@ local function placeLinks(stack, opacity)
     local alpha = stack.opacity and opacity or 1
     for _, connection in ipairs(stack.connections) do
         local lower, upper = connection[1], connection[4]
-        if stack.selected == lower or stack.selected == upper then
+        if (stack.selected == lower or stack.selected == upper) and stack:Includes(lower) and stack:Includes(upper) then
             local x, y = stack:Project(lower, connection[2], connection[3])
             local x1, y1 = stack:Project(upper, connection[5], connection[6])
             -- The pulse starts on the viewed floor.
@@ -249,7 +257,7 @@ local function paintPlate(stack, plate, active, alpha)
     sprite.texture:ClearAllPoints()
     sprite.texture:SetPoint("TOPLEFT", stack.root, "TOPLEFT", x0, -y0)
     sprite.texture:SetSize(x1 - x0, y1 - y0)
-    local path = textureRoot .. stack.dungeon.id .. "-" .. plate.index .. ".tga"
+    local path = textureRoot .. (plate.file or (stack.dungeon.id .. "-" .. plate.index .. ".tga"))
     if sprite.path ~= path then
         sprite.texture:SetTexture(path, "CLAMP", "CLAMP", "LINEAR")
         sprite.path = path
@@ -262,6 +270,8 @@ end
 function Stack:ShowFloorButtons(selected)
     local stack = self
     local count = selected and #stack.dungeon.floors or 0
+    local perColumn = math.max(1, math.floor((self.canvas:GetHeight() - 24) / 29))
+    local visible = 0
     for index = count, 1, -1 do
         local control = stack.labels[index]
         if not control then
@@ -280,10 +290,14 @@ function Stack:ShowFloorButtons(selected)
             control:SetScript("OnLeave", function() GameTooltip:Hide() end)
             stack.labels[index] = control
         end
+        local available = not stack.dungeon.sectionView or stack:Includes(index)
+            or stack.dungeon.floors[index].wing == "entrance"
+        if available then visible = visible + 1 end
         control:ClearAllPoints()
-        control:SetPoint("TOPLEFT", stack.controls, "TOPLEFT", 12, -14 - (count - index) * 29)
+        local slot = math.max(visible - 1, 0)
+        control:SetPoint("TOPLEFT", stack.controls, "TOPLEFT", 12 + math.floor(slot / perColumn) * 37, -14 - (slot % perColumn) * 29)
         atlas.SkinFrame(control, index == selected and "Selected" or "Button")
-        control:SetShown(count > 1)
+        control:SetShown(count > 1 and available)
     end
     for index = count + 1, #stack.labels do stack.labels[index]:Hide() end
 end
@@ -310,20 +324,27 @@ function Stack:Draw()
     local width, height = self.canvas:GetWidth(), self.canvas:GetHeight()
     if width < 1 or height < 1 then return end
     self.cosine, self.sine = cos(self.yaw), sin(self.yaw)
-    local points = {}
+    local points, overview = {}, {}
     for _, plate in ipairs(self.plates) do
-        if not self.focused or plate.index == self.selected then
+        if self:Includes(plate.index) then
             local l, t, r, b = floorBounds(self, plate)
-            points[#points + 1], points[#points + 2] = { l, t }, { r, b }
+            local first, last = { l, t }, { r, b }
+            overview[#overview + 1], overview[#overview + 2] = first, last
+            if not self.focused or plate.index == self.selected then
+                points[#points + 1], points[#points + 2] = first, last
+            end
         end
     end
     local l, t, r, b = extent(points)
     local fit = math.min(width * (self.focused and 0.73 or 0.87) / math.max(r - l, 1),
         height * (self.focused and 0.69 or 0.88) / math.max(b - t, 1))
+    local left, top, right, bottom = extent(overview)
+    local overviewFit = math.min(width * .87 / math.max(right - left, 1), height * .88 / math.max(bottom - top, 1))
+    self.minZoom = math.min(.38, .45 * overviewFit / fit)
     if self.landingScale then
         -- The fit changes with plate size. Keep the rendered world scale
         -- whenever the destination's zoom limits allow it.
-        self.zoom = clamp(self.landingScale / fit, 0.52, 4.6)
+        self.zoom = clamp(self.landingScale / fit, self.minZoom, 4.6)
         self.landingScale = nil
     end
     local x, y = (l + r) / 2, (t + b) / 2
@@ -346,7 +367,7 @@ function Stack:Draw()
     local opacity = self:OtherOpacity()
     for _, plate in ipairs(self.plates) do
         local active = plate.index == self.selected
-        paintPlate(self, plate, active, active and 1 or opacity)
+        paintPlate(self, plate, active, active and 1 or self:Includes(plate.index) and opacity or 0)
     end
     for index = #self.plates + 1, #self.sprites do self.sprites[index].holder:Hide() end
     placeLinks(self, opacity)
@@ -380,7 +401,7 @@ function Stack:Follow(u, v, previousScale)
         and self.panX == 0 and self.panY == 0 then return false end
     self.center = { u, v }
     self.panX, self.panY = 0, 0
-    if self.focused then self.landingScale = previousScale end
+    if previousScale then self.landingScale = previousScale end
     return true
 end
 
@@ -397,12 +418,19 @@ end
 
 function Stack:Zoom(delta, x, y)
     local previous = self.zoom
-    self.zoom = clamp(self.zoom * 1.2^delta, 0.52, 4.6)
+    self.zoom = clamp(self.zoom * 1.2^delta, self.minZoom or .38, 4.6)
     if x and y and self.layout then
         local change = 1 - self.zoom / previous
         self:Pan((x - self.layout.width / 2 - self.panX) * change,
             (y - self.layout.height / 2 - self.panY) * change)
     end
+end
+
+function atlas.PlateCell(plate, u, v)
+    local l, t, r, bottom = unpack(plate.rect)
+    if u < l or u >= r or v < t or v >= bottom then return end
+    local columns, rows = unpack(atlas.stackGrid)
+    return math.floor((u - l) / (r - l) * columns), math.floor((v - t) / (bottom - t) * rows)
 end
 
 local function insidePlate(stack, plate, x, y)
@@ -414,13 +442,8 @@ local function insidePlate(stack, plate, x, y)
     if abs(determinant) < 1e-7 then return false end
     x, y = x - x0, y - y0
     local u, v = (x * d - y * b) / determinant, (y * a - x * c) / determinant
-    local l, t, r, bottom = unpack(plate.rect)
-    if u < l or u >= r or v < t or v >= bottom then return false end
-    if not plate.hit then return true end
-    local columns, rows = unpack(atlas.stackGrid)
-    local column = math.floor((u - l) / (r - l) * columns)
-    local row = math.floor((v - t) / (bottom - t) * rows)
-    return plate.hit:byte(row * columns + column + 1) == 49
+    local column, row = atlas.PlateCell(plate, u, v)
+    return column and (not plate.hit or plate.hit:byte(row * atlas.stackGrid[1] + column + 1) == 49)
 end
 
 function Stack:Hit(x, y)
@@ -429,7 +452,7 @@ function Stack:Hit(x, y)
     if selected and insidePlate(self, selected, x, y) then return selected.index end
     if self:OtherOpacity() == 0 then return end
     for index = #self.plates, 1, -1 do
-        if index ~= self.selected and insidePlate(self, self.plates[index], x, y) then return index end
+        if index ~= self.selected and self:Includes(index) and insidePlate(self, self.plates[index], x, y) then return index end
     end
 end
 

@@ -69,6 +69,7 @@ table.insert(UISpecialFrames, window:GetName())
 
 local title = label(window, "GameFontNormalHuge", palette.boss)
 title:SetPoint("TOPLEFT", 20, -17)
+local viewHint = label(window, "GameFontHighlightSmall", palette.muted)
 local floorLabel = label(window, "GameFontHighlightSmall", palette.muted)
 floorLabel:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 1, -6)
 local close = button(window, "Close", 62, function() window:Hide() end)
@@ -239,12 +240,13 @@ bossScroll:SetScript("OnMouseWheel", function(self, delta)
 end)
 
 local progress = { zoom = 1, offsetX = 0, offsetY = 0 }
-local dungeon, floor, trackedFloor, manualFloor, visitID
+local dungeon, baseDungeon, floor, trackedFloor, manualFloor, visitID
+local encounterIndex, encounterNames = {}, {}
 local browser, minimapButton
 local pins, rows, routeLines, transitions, entrances, guardPins = {}, {}, {}, {}, {}, {}
 local routeSegments, defeated, manualDefeated, previewDefeated = {}, {}, {}, {}
 local routeVisible = false
-local routeTarget
+local routeTarget, routeChoice, lastSection
 local updateTracking, renderFloor, selectFloor, switchView
 local refreshBosses, lootPane, lootBoss
 local lastVisit, lastFloor
@@ -262,7 +264,9 @@ local function finishFloorMotion()
 end
 
 local function startFloorMotion(previous)
-    local direction = floor.index > previous.index and 1 or -1
+    local nextLevel = floor.stack and floor.stack.level or floor.index
+    local oldLevel = previous.stack and previous.stack.level or previous.index
+    local direction = nextLevel > oldLevel and 1 or -1
     if stackActive then
         stack:StartMotion(direction)
     elseif page:IsShown() then
@@ -477,16 +481,13 @@ local function focusView(landingX, landingY, previousPageZoom)
         if landingX then stack:CenterOn(floor.index, landingX, landingY, stack.layout and stack.layout.scale)
         else stack:Select(floor.index, true) end
     else
-        local l, t, r, b = 0, 0, 1, 1
-        if floor.stack then l, t, r, b = unpack(floor.stack.rect) end
         local width, height = canvas:GetWidth(), canvas:GetHeight()
         local fit = math.min(width / floor.width, height / floor.height)
-        if fit > 0 then
-            local scale = math.min(width * 0.82 / (floor.width * (r - l)), height * 0.9 / (floor.height * (b - t)))
-            progress.zoom = previousPageZoom or math.max(1.22, math.min(2.85, scale / fit))
+        if fit > 0 and landingX then
+            progress.zoom = previousPageZoom or 1
             local zoomed = fit * progress.zoom
-            progress.offsetX = (0.5 - (landingX or (l + r) / 2)) * floor.width * zoomed
-            progress.offsetY = ((landingY or (t + b) / 2) - 0.5) * floor.height * zoomed
+            progress.offsetX = (0.5 - landingX) * floor.width * zoomed
+            progress.offsetY = (landingY - 0.5) * floor.height * zoomed
         end
     end
 end
@@ -510,6 +511,10 @@ modeMenu:SetFrameStrata("FULLSCREEN_DIALOG")
 modeMenu:SetSize(88, 71)
 atlas.SkinFrame(modeMenu, "Window")
 modeMenu:Hide()
+local runMenu = CreateFrame("Frame", nil, window)
+runMenu:SetFrameStrata("FULLSCREEN_DIALOG")
+atlas.SkinFrame(runMenu, "Window")
+runMenu:Hide()
 
 selectFloor = function(index, landingX, landingY)
     if not dungeon or not dungeon.floors[index] then return end
@@ -518,6 +523,7 @@ selectFloor = function(index, landingX, landingY)
     progress.focused = true
     floorMenu:Hide()
     modeMenu:Hide()
+    runMenu:Hide()
     GameTooltip:Hide()
     renderFloor(index, landingX, landingY)
     updateTracking()
@@ -529,21 +535,26 @@ local floorButton = button(window, "Floor", 76, function()
         return
     end
     modeMenu:Hide()
+    runMenu:Hide()
+    local rowsPerColumn = math.max(4, math.min(9, math.floor((window:GetHeight() - 66) / 30)))
     for index, option in ipairs(dungeon.floors) do
         local choice = floorChoices[index]
         if not choice then
             choice = button(floorMenu, "", 224, function() selectFloor(index) end)
-            choice:SetPoint("TOPLEFT", 8, -8 - (index - 1) * 30)
             choice.label:ClearAllPoints()
             choice.label:SetPoint("LEFT", 8, 0)
             floorChoices[index] = choice
         end
+        local slot = index - 1
+        choice:ClearAllPoints()
+        choice:SetPoint("TOPLEFT", 8 + math.floor(slot / rowsPerColumn) * 228, -8 - (slot % rowsPerColumn) * 30)
         choice.label:SetText(("%d. %s"):format(index, option.name))
         choice.label:SetTextColor(unpack(index == floor.index and palette.boss or palette.ink))
         choice:Show()
     end
     for index = #dungeon.floors + 1, #floorChoices do floorChoices[index]:Hide() end
-    floorMenu:SetSize(240, #dungeon.floors * 30 + 14)
+    floorMenu:SetSize(12 + math.ceil(#dungeon.floors / rowsPerColumn) * 228,
+        math.min(#dungeon.floors, rowsPerColumn) * 30 + 14)
     floorMenu:Show()
 end)
 floorButton:SetPoint("TOPRIGHT", worldButton, "TOPLEFT", -8, 0)
@@ -562,7 +573,28 @@ follow:SetPoint("TOPRIGHT", floorButton, "TOPLEFT", -6, 0)
 local reset = button(window, "Fit", 42, resetView)
 reset:SetPoint("TOPRIGHT", follow, "TOPLEFT", -8, 0)
 
-local routeButton, guardianRoute
+local routeButton, guardianRoute, runButton
+
+local function currentRoute()
+    if not dungeon.routes then return end
+    if dungeon.id == 229 and floor.wing and floor.wing ~= "entrance" then
+        return dungeon.routes[floor.wing == "lower" and 2 or 1]
+    end
+    if routeChoice and dungeon.routes[routeChoice] then return dungeon.routes[routeChoice] end
+    if dungeon.id == 189 or dungeon.id == 329 or dungeon.id == 429 then
+        for _, route in ipairs(dungeon.routes) do
+            for _, step in ipairs(route.steps or {}) do
+                if step[1] == floor.index then return route end
+            end
+        end
+    end
+    return dungeon.routes[(dungeon.id == 229 and floor.index <= 3 and not stackActive and 2) or 1]
+end
+
+local function bossPlan(name)
+    local preset = floor and currentRoute()
+    return preset and preset.bossRoutes and preset.bossRoutes[name] or dungeon.bossRoutes[name]
+end
 
 local function buildRouteSegments()
     routeSegments = {}
@@ -585,14 +617,18 @@ local function buildRouteSegments()
         if xStop then addPoint(xStop, yStop) end
         if xBoss then addPoint(xBoss, yBoss) end
     end
-    local target = routeTarget and dungeon.bossRoutes[routeTarget]
-    if target then
-        for index = 2, #target do
-            local step = target[index]
+    local target = routeTarget and bossPlan(routeTarget)
+    local preset = currentRoute()
+    local plan, first = target, 2
+    if not plan and preset then plan, first = preset.steps, 1 end
+    if plan then
+        for index = first, #plan do
+            local step = plan[index]
             local level = dungeon.floors[step[1]]
             local path = level and level.paths and level.paths[step[2]]
-            if path and (stackActive or level == floor) then
-                local finalApproach = routeTarget == dungeon.guardianTarget and index >= dungeon.guardianReturnStep
+            if path and (level == floor or stackActive and stack:Includes(level.index)) then
+                local finalApproach = target and routeTarget == dungeon.guardianTarget and index >= dungeon.guardianReturnStep
+                    or not target and preset and preset.guardian and index + 1 >= dungeon.guardianReturnStep
                 addSegments(level, path, step[3], step[4], step[5], step[6], step[7], finalApproach)
             end
         end
@@ -608,6 +644,8 @@ local function refreshRoute()
     setEnabled(routeButton, available or routeTarget ~= nil)
     routeButton.label:SetText(routeTarget and "Full route" or (routeVisible and available and "Hide route" or "Route"))
     setButtonStyle(routeButton, routeVisible and available and "Selected" or "Button")
+    local preset = floor and currentRoute()
+    if preset then runButton.label:SetText(preset.name) end
     local guardianSelected = dungeon and routeTarget and routeTarget == dungeon.guardianTarget
     setButtonStyle(guardianRoute, guardianSelected and "Selected" or "Button")
     guardianRoute.label:SetText(guardianSelected and "Show full route" or "Guardian route")
@@ -624,6 +662,34 @@ local function showBossRoute(name)
     buildRouteSegments()
     refreshRoute()
 end
+
+local runChoices = {}
+runButton = button(sidebar, "Full clear", 192, function()
+    if runMenu:IsShown() then runMenu:Hide() return end
+    floorMenu:Hide()
+    modeMenu:Hide()
+    for index, route in ipairs(dungeon.routes or {}) do
+        local choice = runChoices[index]
+        if not choice then
+            choice = button(runMenu, "", 184, function()
+                local selected = dungeon.routes[index]
+                routeTarget, routeChoice, routeVisible = nil, index, true
+                runMenu:Hide()
+                selectFloor(selected.start)
+            end)
+            choice:SetPoint("TOPLEFT", 8, -8 - (index - 1) * 29)
+            runChoices[index] = choice
+        end
+        choice.label:SetText(route.name)
+        setButtonStyle(choice, route == currentRoute() and "Selected" or "Button")
+        choice:Show()
+    end
+    for index = #dungeon.routes + 1, #runChoices do runChoices[index]:Hide() end
+    runMenu:SetSize(200, 16 + #dungeon.routes * 29)
+    runMenu:Show()
+end)
+runButton:Hide()
+runMenu:SetPoint("TOPRIGHT", runButton, "BOTTOMRIGHT", 4, -3)
 
 guardianRoute = button(guideCard, "Guardian route", 174, function()
     if dungeon and dungeon.guardianTarget then showBossRoute(dungeon.guardianTarget) end
@@ -659,6 +725,7 @@ routeButton:SetPoint("TOPRIGHT", reset, "TOPLEFT", -5, 0)
 local stackButton = button(window, "2D", 65, function()
     if not stackAvailable then return end
     floorMenu:Hide()
+    runMenu:Hide()
     modeMenu:SetShown(not modeMenu:IsShown())
 end)
 stackButton:SetPoint("TOPRIGHT", routeButton, "TOPLEFT", -6, 0)
@@ -674,8 +741,8 @@ for index, name in ipairs({ "2D", "3D" }) do
     local option = button(modeMenu, name, 72, function()
         modeMenu:Hide()
         DungeonAtlasDB.stackMode = name == "3D"
-        switchView(DungeonAtlasDB.stackMode)
-        if floor then renderFloor(floor.index) end
+        local index = switchView(DungeonAtlasDB.stackMode)
+        if index then renderFloor(index) end
         updateTracking()
     end)
     option:SetPoint("TOPLEFT", 8, -7 - (index - 1) * 29)
@@ -692,9 +759,22 @@ stackButton:SetScript("OnEnter", function(self)
     GameTooltip:Show()
 end)
 stackButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
-title:SetPoint("TOPRIGHT", stackButton, "TOPLEFT", -12, 0)
 title:SetJustifyH("LEFT")
 title:SetWordWrap(false)
+
+local preferredViews = { [2974] = "2D", [2998] = "2D", [3001] = "2D", [109] = "3D", [229] = "3D", [230] = "3D" }
+local function layoutTitle()
+    local preference = dungeon and preferredViews[dungeon.id]
+    title:ClearAllPoints()
+    title:SetPoint("TOPLEFT", window, "TOPLEFT", 20, -17)
+    title:SetPoint("TOPRIGHT", stackButton, "TOPLEFT", preference and -130 or -12, 0)
+    viewHint:SetShown(preference ~= nil)
+    if preference then
+        viewHint:SetText("*better viewed in " .. preference)
+        viewHint:ClearAllPoints()
+        viewHint:SetPoint("LEFT", title, "LEFT", math.min(title:GetStringWidth(), title:GetWidth()) + 8, -1)
+    end
+end
 
 local function transitionAt(index)
     if transitions[index] then return transitions[index] end
@@ -719,8 +799,8 @@ local function transitionAt(index)
         local destination = dungeon.floors[self.destination].name
         GameTooltip:SetText(self.stairName or ("To " .. destination))
         if self.stairName then
-            GameTooltip:AddLine((self.destination > floor.index and "Up to " or "Down to ") .. destination, 0.58, 0.87, 0.94)
-            GameTooltip:AddLine(self.stairNote, 0.94, 0.85, 0.67, true)
+            if self.stairName ~= "To " .. destination then GameTooltip:AddLine(destination, 0.58, 0.87, 0.94) end
+            if self.stairNote then GameTooltip:AddLine(self.stairNote, 0.94, 0.85, 0.67, true) end
         end
         GameTooltip:Show()
     end)
@@ -775,6 +855,32 @@ local function entranceAt(index)
     return pin
 end
 
+local function routeDirections()
+    if not floor then return end
+    local route = currentRoute()
+    if routeChoice and route and route.notes and route.start == floor.index then return route.notes end
+    if floor.notes then return floor.notes end
+    if route and route.notes then return route.notes end
+    if dungeon.notes then return dungeon.notes end
+    if not floor.paths or #floor.paths == 0 then return end
+    local first, last
+    for _, name in ipairs(encounterNames) do
+        local plan = bossPlan(name)
+        if floor.bosses[name] and plan then
+            if not first or plan[1] < first.order then first = { name = name, order = plan[1] } end
+            if not last or plan[1] > last.order then last = { name = name, order = plan[1] } end
+        end
+    end
+    if first then
+        if first == last or first.name == last.name then return "Follow the gold route to " .. first.name .. "." end
+        return "Follow the gold route to " .. first.name .. ", then continue to " .. last.name .. "."
+    end
+    for _, link in ipairs(floor.links or {}) do
+        if dungeon.floors[link[3]] then return "Follow the gold route to the passage into " .. dungeon.floors[link[3]].name .. "." end
+    end
+    return "Follow the gold route from the mapped entrance."
+end
+
 local function layoutSidebar()
     local showOpacity = stackActive and floor and #dungeon.floors > 1
     opacityPanel:SetShown(showOpacity and true or false)
@@ -783,13 +889,23 @@ local function layoutSidebar()
     bossHeading:ClearAllPoints()
     local top = showOpacity and -80 or -13
     local showLoot = lootBoss ~= nil
+    runButton:SetShown(not showLoot and dungeon and dungeon.routes and #dungeon.routes > 1 or false)
+    runButton:ClearAllPoints()
+    runButton:SetPoint("TOP", sidebar, "TOP", 0, top)
     lootPane:ClearAllPoints()
     lootPane:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 12, top)
     lootPane:SetPoint("BOTTOMRIGHT", sidebar, "BOTTOMRIGHT", -12, 7)
     lootPane:SetShown(showLoot)
     bossHeading:SetShown(not showLoot)
     bossScroll:SetShown(not showLoot)
-    guideCard:SetShown(not showLoot and floor and floor.notes ~= nil or false)
+    if runButton:IsShown() then top = top - 36 end
+    local directions = not showLoot and routeDirections()
+    guideCard:SetShown(directions and true or false)
+    guardianRoute:SetShown(dungeon and dungeon.guardianTarget ~= nil or false)
+    if directions then
+        guideNote:SetText(directions)
+        guideCard:SetHeight(math.max(38, math.ceil(guideNote:GetStringHeight()) + (dungeon.guardianTarget and 53 or 18)))
+    end
     guideCard:ClearAllPoints()
     guideCard:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 10, top)
     guideCard:SetPoint("TOPRIGHT", sidebar, "TOPRIGHT", -10, top)
@@ -816,11 +932,18 @@ end, function()
 end)
 
 local function openBossLoot(name)
-    if not floor or not floor.bosses[name] then return end
+    if not encounterIndex[name] then return end
     lootBoss = name
     local drops = atlas.bossLoot[dungeon.id]
     local wowhead = atlas.wowheadLoot[dungeon.id]
-    lootPane:SetBoss(name, drops and drops[name], wowhead and wowhead[name])
+    local items = drops and drops[name]
+    if dungeon.id == 229 and name == "Halycon" and drops then
+        items = {}
+        for _, list in ipairs({ drops.Halycon or {}, drops["Gizrul the Slavener"] or {} }) do
+            for _, id in ipairs(list) do items[#items + 1] = id end
+        end
+    end
+    lootPane:SetBoss(name, items, wowhead and wowhead[name])
     layoutSidebar()
     refreshBosses()
     GameTooltip:Hide()
@@ -867,7 +990,9 @@ local function pinAt(index)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.bossName)
         if self.defeated then GameTooltip:AddLine("Defeated", 0.72, 0.68, 0.61) end
-        if dungeon.bossRoutes[self.bossName] then
+        local note = dungeon.bossNotes and dungeon.bossNotes[self.bossName]
+        if note then GameTooltip:AddLine(note, 0.94, 0.85, 0.67, true) end
+        if bossPlan(self.bossName) then
             GameTooltip:AddLine(routeTarget == self.bossName and "Click for full route" or "Click to show route to this boss", 0.67, 0.84, 1)
         end
         GameTooltip:AddLine("Right-click to view loot", 0.67, 0.84, 1)
@@ -880,7 +1005,7 @@ local function pinAt(index)
             openBossLoot(self.bossName)
             return
         end
-        if not dungeon.bossRoutes[self.bossName] then return end
+        if not bossPlan(self.bossName) then return end
         showBossRoute(self.bossName)
     end)
     pins[index] = pin
@@ -894,6 +1019,8 @@ local function rowAt(index)
     row:SetHighlightTexture(background(row, { 0.66, 0.47, 0.25, 0.21 }, "HIGHLIGHT"))
     row:SetPoint("TOPLEFT", 0, -(index - 1) * 21)
     row:SetSize(192, 21)
+    row.currentFloor = background(row, { 0.57, 0.36, 0.14, 0.28 })
+    row.currentFloor:Hide()
     row.label = label(row, "GameFontHighlightSmall")
     row.label:SetPoint("LEFT", 3, 0)
     row.label:SetPoint("RIGHT", -2, 0)
@@ -903,6 +1030,11 @@ local function rowAt(index)
         if self.pin then self.pin:LockHighlight() end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:SetText(self.bossName)
+        if self.floorIndex then
+            GameTooltip:AddLine(dungeon.floors[self.floorIndex].name, 0.94, 0.85, 0.67)
+        end
+        local note = dungeon.bossNotes and dungeon.bossNotes[self.bossName]
+        if note then GameTooltip:AddLine(note, 0.94, 0.85, 0.67, true) end
         GameTooltip:AddLine("Right-click to view loot", 0.67, 0.84, 1)
         GameTooltip:Show()
     end)
@@ -915,18 +1047,22 @@ local function rowAt(index)
             openBossLoot(self.bossName)
             return
         end
-        if not self.pin then return end
+        if not self.x then return end
+        if self.floorIndex ~= floor.index then
+            selectFloor(self.floorIndex, self.x, self.y)
+            return
+        end
         setFollowing(false)
         if stackActive then
             progress.focused = true
-            stack:CenterOn(floor.index, self.pin.x, self.pin.y)
+            stack:CenterOn(floor.index, self.x, self.y)
             layout()
             return
         end
         progress.zoom = math.max(2, progress.zoom)
         layout()
-        progress.offsetX = (0.5 - self.pin.x) * page:GetWidth()
-        progress.offsetY = (self.pin.y - 0.5) * page:GetHeight()
+        progress.offsetX = (0.5 - self.x) * page:GetWidth()
+        progress.offsetY = (self.y - 0.5) * page:GetHeight()
         layout()
     end)
     rows[index] = row
@@ -938,6 +1074,9 @@ refreshBosses = function()
     local manual = manualMarks() or {}
     for _, row in ipairs(rows) do
         if row:IsShown() then
+            local current = row.floorIndex and row.floorIndex == (trackedFloor or (floor and floor.index))
+            row.currentFloor:SetShown(current and true or false)
+            row.label:SetTextColor(unpack(current and palette.boss or palette.ink))
             local dimmed = (visitID and defeated[row.bossName]) or manual[row.bossName] or false
             local alpha = dimmed and 0.42 or 1
             row:SetAlpha(alpha)
@@ -956,7 +1095,17 @@ renderFloor = function(index, landingX, landingY)
     floor = dungeon and dungeon.floors[index]
     if previous ~= floor then lootBoss = nil end
     if previous and floor and previous ~= floor then startFloorMotion(previous) end
-    if floor and visitID then lastVisit, lastFloor = visitID, index end
+    if floor and visitID then lastVisit, lastFloor = visitID, floor.page or index end
+    if floor and stackActive then
+        stack:Select(index, false)
+        lastSection = index
+        if floor.wing and floor.wing ~= "entrance" then
+            routeChoice = floor.wing == "lower" and 2 or 1
+            local plan = routeTarget and dungeon.bossRoutes[routeTarget]
+            local targetFloor = plan and dungeon.floors[plan[#plan][1]]
+            if targetFloor and targetFloor.wing ~= floor.wing then routeTarget = nil end
+        end
+    end
     buildRouteSegments()
     player:Hide()
     for _, pin in ipairs(pins) do
@@ -967,22 +1116,18 @@ renderFloor = function(index, landingX, landingY)
     for _, pin in ipairs(transitions) do pin:Hide() end
     for _, pin in ipairs(entrances) do pin:Hide() end
     for _, pin in ipairs(guardPins) do pin:Hide() end
-    bossScroll:SetVerticalScroll(0)
     local hasArt = floor and (floor.texture or floor.tiles)
     page:SetShown(hasArt and not stackActive or false)
     mapMessage:SetShown(not hasArt)
     setEnabled(floorButton, floor and #dungeon.floors > 1 or false)
-    floorButton.label:SetText(floor and #dungeon.floors > 1 and ("Floor %d"):format(index) or "Floor")
+    local labelName = dungeon and dungeon.sectionView and "Area" or "Floor"
+    floorButton.label:SetText(floor and #dungeon.floors > 1 and ("%s %d"):format(labelName, index) or labelName)
     setEnabled(reset, hasArt and true or false)
-    bossHeading:SetText(floor and "Boss locations" or "")
+    bossHeading:SetText(floor and "Dungeon bosses" or "")
     floorLabel:SetText(floor and (#dungeon.floors > 1 and
         ("%s   ·   %d / %d"):format(floor.name, index, #dungeon.floors)
         or (floor.name ~= dungeon.name and floor.name or "")) or "")
     credit:SetText(floor and floor.credit and ("Map by %s"):format(floor.credit) or "")
-    if floor and floor.notes then
-        guideNote:SetText(floor.notes)
-        guideCard:SetHeight(math.max(115, math.ceil(guideNote:GetStringHeight()) + 53))
-    end
     layoutSidebar()
     refreshRoute()
     if not floor then
@@ -1038,29 +1183,26 @@ renderFloor = function(index, landingX, landingY)
 
     if not stackActive then showParchment(page, floor) end
 
-    local names = {}
-    for name in pairs(floor.bosses) do names[#names + 1] = name end
-    table.sort(names, function(a, b)
-        local first = dungeon.bossRoutes[a]
-        local second = dungeon.bossRoutes[b]
-        local orderA, orderB = first and first[1] or math.huge, second and second[1] or math.huge
-        return orderA < orderB or (orderA == orderB and a < b)
-    end)
-    if #names == 0 then
-        bossHeading:SetText(floor.stops and "Six guardian balconies" or (floor.notes and "" or "No boss locations recorded"))
+    local preset = currentRoute()
+    if #encounterNames == 0 then
+        bossHeading:SetText("No boss locations recorded")
     end
-    for rowIndex, name in ipairs(names) do
+    local pinCount = 0
+    for rowIndex, name in ipairs(encounterNames) do
+        local encounter = encounterIndex[name]
         local position = floor.bosses[name]
-        local x, y = atlas.ArtPoint(floor, position[1], position[2])
+        local x, y
+        if position then x, y = atlas.ArtPoint(floor, position[1], position[2]) end
         local row = rowAt(rowIndex)
-        row.bossName = name
+        row.bossName, row.floorIndex, row.x, row.y = name, encounter.floor, encounter.x, encounter.y
         row.pin = nil
         row.label:SetText(name)
         row:Show()
-        if x then
-            local pin = pinAt(rowIndex)
+        if x and (not name:match("^Dark Keeper ") or (preset and preset.name == name) or routeTarget == name) then
+            pinCount = pinCount + 1
+            local pin = pinAt(pinCount)
             pin.x, pin.y, pin.bossName = x, y, name
-            local plan = dungeon.bossRoutes[name]
+            local plan = bossPlan(name)
             pin.badge:SetShown(plan ~= nil)
             if plan then pin.badge.label:SetText(tostring(plan[1])) end
             pin.selection:SetShown(routeTarget == name)
@@ -1075,11 +1217,9 @@ renderFloor = function(index, landingX, landingY)
             pin:Show()
         end
     end
-    bossList:SetHeight(math.max(#names * 21, 1))
+    bossList:SetHeight(math.max(#encounterNames * 21, 1))
     refreshBosses()
-    if stackActive then
-        stack:Select(index, false)
-    elseif not progress.following then
+    if not stackActive and not progress.following then
         fitPage()
     end
     if progress.following then
@@ -1092,7 +1232,37 @@ end
 
 switchView = function(enabled)
     finishFloorMotion()
+    local oldPage = floor and (floor.page or floor.index)
     stackActive = enabled and stackAvailable or false
+    dungeon = atlas.MapView(baseDungeon, stackActive)
+    encounterIndex, encounterNames = {}, {}
+    if dungeon then
+        for _, section in ipairs(dungeon.floors) do
+            for name, position in pairs(section.bosses) do
+                local x, y = atlas.ArtPoint(section, position[1], position[2])
+                if not encounterIndex[name] then
+                    encounterIndex[name] = { floor = section.index, x = x, y = y }
+                    encounterNames[#encounterNames + 1] = name
+                end
+            end
+        end
+        for name in pairs(dungeon.roamingBosses or {}) do
+            if not encounterIndex[name] then
+                encounterIndex[name] = {}
+                encounterNames[#encounterNames + 1] = name
+            end
+        end
+        table.sort(encounterNames, function(a, b)
+            local first, second = encounterIndex[a].floor or math.huge, encounterIndex[b].floor or math.huge
+            if first ~= second then return first < second end
+            local aPlan, bPlan = dungeon.bossRoutes[a], dungeon.bossRoutes[b]
+            local aOrder, bOrder = aPlan and aPlan[1] or math.huge, bPlan and bPlan[1] or math.huge
+            return aOrder < bOrder or aOrder == bOrder and a < b
+        end)
+    end
+    stack:Load(dungeon)
+    local index = oldPage and atlas.ViewFloor(dungeon, oldPage, lastSection)
+    if oldPage then floor = nil end
     stack.root:SetShown(stackActive)
     stackButton.label:SetText(stackActive and "3D" or "2D")
     for index, choice in ipairs(modeChoices) do
@@ -1113,21 +1283,24 @@ switchView = function(enabled)
     end
     player:SetFrameLevel(level + 7)
     if stackActive then atlas.HideVisualBridge() end
+    return index
 end
 
 updateTracking = function()
+    local previousTrack = trackedFloor
     local index, x, y, method
     if dungeon and visitID and dungeon.id == visitID then
-        index, x, y, method = atlas.Position(dungeon, manualFloor and floor and floor.index)
+        index, x, y, method = atlas.ViewPosition(baseDungeon, dungeon, manualFloor and floor and floor.index or nil, trackedFloor)
     end
     trackedFloor = index
+    if previousTrack ~= trackedFloor then refreshBosses() end
     setEnabled(follow, visitID ~= nil and dungeon ~= nil)
     if index and not manualFloor and (not floor or floor.index ~= index) then
         renderFloor(index, progress.following and x, progress.following and y)
     elseif index and progress.following and centerPlayerView(x, y) then
         layout()
     end
-    if index and floor and (floor.index == index or stackActive and stack:OtherOpacity() > 0)
+    if index and floor and (floor.index == index or stackActive and stack:OtherOpacity() > 0 and stack:Includes(index))
         and (floor.tiles or floor.texture) then
         player.x, player.y, player.stackFloor = x, y, index
         placePoint(player, x, y)
@@ -1169,7 +1342,7 @@ canvas:SetScript("OnMouseWheel", function(self, delta)
         return
     end
     local ratio = progress.zoom
-    progress.zoom = math.max(1, math.min(4, progress.zoom * (1.25 ^ delta)))
+    progress.zoom = math.max(.45, math.min(4, progress.zoom * (1.25 ^ delta)))
     ratio = progress.zoom / ratio
     local x, y = 0, 0
     if not progress.following then
@@ -1202,25 +1375,28 @@ local function show(id, titleOverride)
     if WorldMapFrame and WorldMapFrame:IsShown() then ToggleWorldMap() end
     visitID = currentInstance()
     if id and id ~= visitID then visitID = nil end
-    if not dungeon or dungeon.id ~= id then routeTarget = nil end
-    dungeon = id and atlas.GetDungeon(id)
+    if not baseDungeon or baseDungeon.id ~= id then routeTarget, routeChoice, lastSection = nil, nil, nil end
+    baseDungeon = id and atlas.GetDungeon(id)
     floor, trackedFloor, manualFloor = nil, nil, false
     lootBoss = nil
     setFollowing(false)
     progress.focused = false
     fitPage()
-    stackAvailable = stack:Load(dungeon)
+    stackAvailable = stack:Load(baseDungeon)
     local opacity = atlas.Number(DungeonAtlasDB.otherFloorOpacity)
     stack.opacity = opacity and math.max(0, math.min(100, opacity)) / 100
     stack.linksVisible = DungeonAtlasDB.showFloorLinks ~= false
     switchView(DungeonAtlasDB.stackMode)
     window:SetSize(math.min(1040, UIParent:GetWidth() * 0.94), math.min(680, UIParent:GetHeight() * 0.90))
     title:SetText(dungeon and dungeon.name or titleOverride or "Dungeon Map Position Tracker")
+    layoutTitle()
     window:Show()
-    local suggested = visitID and dungeon and atlas.SuggestFloor(dungeon)
-    renderFloor(suggested and suggested.index or (visitID and visitID == lastVisit and lastFloor)
+    bossScroll:SetVerticalScroll(0)
+    local suggested = visitID and baseDungeon and atlas.SuggestFloor(baseDungeon)
+    local native = suggested and suggested.index or (visitID and visitID == lastVisit and lastFloor)
+    renderFloor(native and atlas.ViewFloor(dungeon, native, lastSection)
         or (dungeon and dungeon.entryFloor) or 1)
-    atlas.UpdateNavigation(visitID and dungeon or nil)
+    atlas.UpdateNavigation(visitID and baseDungeon or nil)
     updateTracking()
 end
 
@@ -1442,6 +1618,7 @@ window:SetScript("OnHide", function()
     progress.dragButton = nil
     floorMenu:Hide()
     modeMenu:Hide()
+    runMenu:Hide()
     lootBoss = nil
     lootPane:Hide()
     atlas.HideVisualBridge()
@@ -1450,7 +1627,7 @@ window:SetScript("OnHide", function()
 end)
 local elapsed = 0
 window:SetScript("OnUpdate", function(_, dt)
-    atlas.UpdateNavigation(visitID and dungeon or nil)
+    atlas.UpdateNavigation(visitID and baseDungeon or nil)
     if stackActive and stack:AdvanceMotion(dt) then layout() end
     if progress.pageMotion then
         progress.pageMotion.elapsed = progress.pageMotion.elapsed + dt
@@ -1545,7 +1722,9 @@ local function bossKilled(id, encounterID, encounterName)
         name = hallEncounterNames[atlas.Number(encounterID)] or (name == "Infurnus" and "Magmatus" or name)
     end
     if not name then return end
-    local map = dungeon and dungeon.id == id and dungeon or atlas.GetDungeon(id)
+    local aliases = id == 230 and atlas.blackrockDepthsAliases or id == 229 and atlas.blackrockSpireAliases
+    name = aliases and aliases[name] or name
+    local map = dungeon and dungeon.id == id and dungeon or atlas.MapView(atlas.GetDungeon(id), false)
     if not map then return end
     for _, level in ipairs(map.floors) do
         if level.bosses[name] then
@@ -1589,12 +1768,14 @@ events:SetScript("OnEvent", function(_, event, argument, ...)
         if id ~= visitID or event == "PLAYER_ENTERING_WORLD" then
             window:Hide()
         elseif dungeon and not manualFloor and not trackedFloor then
-            local suggested = atlas.SuggestFloor(dungeon)
-            if suggested and suggested ~= floor then renderFloor(suggested.index) end
+            local suggested = atlas.SuggestFloor(baseDungeon)
+            local index = suggested and atlas.ViewFloor(dungeon, suggested.index, lastSection)
+            if index and (not floor or index ~= floor.index) then renderFloor(index) end
         end
     end
     if event == "UI_SCALE_CHANGED" and window:IsShown() then
         window:SetSize(math.min(1040, UIParent:GetWidth() * 0.94), math.min(680, UIParent:GetHeight() * 0.90))
+        layoutTitle()
     end
     updateBindings(id)
 end)
@@ -1608,8 +1789,8 @@ SlashCmdList.DUNGEONATLAS = function(input)
         toggle()
     elseif command == "probe" then
         local id = currentInstance()
-        local map = dungeon and dungeon.id == id and dungeon or (id and atlas.GetDungeon(id))
-        local selected = visitID == id and manualFloor and floor and floor.index
+        local map = baseDungeon and baseDungeon.id == id and baseDungeon or (id and atlas.GetDungeon(id))
+        local selected = visitID == id and manualFloor and floor and (floor.page or floor.index)
         for _, line in ipairs(atlas.Probe(map or (id and { id = id, floors = {} }), selected)) do chat(line) end
         if id then chat(atlas.NavigationLocator.Status()) end
     elseif command == "map" then

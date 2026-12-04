@@ -10,7 +10,7 @@ Dungeon Map Position Tracker is an addon for **World of Warcraft: Forever**. Bro
 
 Click the camel minimap button and choose **Dungeons** or **Raids** to browse the 34 supported instances. Type part of a name in the search box, choose a level range, or use both together. The highest Dungeon Finder unlock levels appear first. Click an entry to preview its map from anywhere. Drag the camel button around the minimap to move it.
 
-Use the view menu to choose **2D** or **3D**. Scroll to zoom toward the cursor, hold the left mouse button to pan in either view, and hold the right button to rotate in 3D. **Fit** returns to the overview. Use the fixed number buttons in either view, the **Floor** menu, or a stair marker to change floors. A stair click animates to the destination landing and preserves your zoom within its limits.
+Use the view menu to choose **2D** or **3D**. In 2D, you see the complete original parchment where the client provides it. In 3D, you see shaded walkable surfaces. Scroll to zoom toward the cursor, hold the left mouse button to pan in either view, and hold the right button to rotate in 3D. **Fit** returns to the overview. Use the fixed number buttons, the **Floor** or **Area** menu, or a passage marker to change sections. A passage click animates to the destination landing and preserves your zoom within its limits.
 
 In 3D, **Other floors** sets the visibility of every floor around the one you are viewing. At 0%, only the selected floor is visible. At 100%, the other floors use full opacity. The slider's setting is saved between sessions.
 
@@ -20,7 +20,9 @@ Blue swirls mark dungeon entrances and green swirls mark raid entrances. Hover a
 
 **Route** draws the full route, including in previews. Click a numbered skull to draw the route up to that boss. Click it again or choose **Full route** to restore the full route. Numbers show the suggested order and restart for independent wings. Some Forever routes are approximate, and a route can end at the nearest mapped corridor when its boss is off the path.
 
-Select a boss in the list to center on its skull. Confirmed boss kills dim that skull and its list entry for the current visit, including after `/reload`.
+The sidebar lists bosses across the dungeon and highlights the ones on your floor. Select a boss to open its floor and center on its skull. Confirmed boss kills dim that skull and its list entry for the current visit, including after `/reload`.
+
+Use the route menu above the boss list in dungeons with alternate runs. It includes both Stratholme sides, all four Maraudon routes, the Scarlet Monastery and Dire Maul wings, and the Blackrock runs. The directions below it explain the next passage or encounter requirement.
 
 Right-click a boss skull or its name in the sidebar to see its drops. Hover an item to read its tooltip. Use **Mark as dead** at the bottom of the list to dim the boss, or **Undo dead mark** to reverse your mark. Marks made inside the dungeon last for that visit, including after `/reload`. Marks made while previewing a map stay with the preview for your current session.
 
@@ -31,6 +33,12 @@ The list uses WoW Forever drop records first. Classic raid drops appear with a *
 Open Sunken Temple from the dungeon list or enter `/dmpt map 109`. **Guardian route** and Jammal'an's skull both show the route through the six troll balconies. Follow gold from the entrance landing up the northwest spiral, then clear the six numbered stops around the upper ring. Retrace your steps back to the landing and follow blue up the east spiral to Jammal'an. Each labeled stair marker names the destination when hovered and opens it when clicked.
 
 The Guardian Balconies and the Hall of the Cursed have separate pages. The lower Hall of Serpents and Pit of Refuse cover the optional statue puzzle and Atal'alarion. The guardian numbers label physical stops around the ring.
+
+### Blackrock Depths and Blackrock Spire
+
+In Blackrock Depths, **Full clear** visits the full encounter roster, including the Black Vault event and the rare Mold Foundry spawn. The route goes through the lower city from Incendius to Bael'Gar. Use the sidebar's route menu for the Emperor shortcut, the Molten Core approach, or the Dark Keeper named by the Vault. Hover the Ring of Law skull to see the possible opponents. Keep Princess Moira alive for the rescue quest.
+
+Blackrock Spire begins at the shared entrance. Follow the left ramp to the locked Upper door or the right ramp into Lower. Each wing has its own 3D areas and route. Choose **Upper Spire** or **Lower Spire** in the sidebar to preview either branch.
 
 **Follow** zooms to your current floor and keeps the view with you when you change floors.
 
@@ -48,11 +56,11 @@ Camelas WoW Companion can still match the minimap against known terrain in **Par
 
 ## Coverage and live position
 
-The catalog has 34 instances and 87 pages. Classic dungeons use Blizzard's in-client parchment textures. The existing hand-painted maps are by Santiago Reyes. The Sunken Temple, Ataal'Byzal, and Alcaz Prison pages are parchment plans drawn from the installed game's terrain. Ruins of Lordaeron also includes Blizzard's Undercity map as an entrance reference. OpenMap is optional and is only consulted for compatibility when switching to the regular World Map.
+The catalog has 34 instances. The 3D view has 106 floor and area layers. Classic dungeons use Blizzard's in-client parchment textures in 2D. The existing hand-painted maps are by Santiago Reyes. Ataal'Byzal and Alcaz Prison have parchment plans drawn from the installed game's terrain. Ruins of Lordaeron also includes Blizzard's Undercity map as an entrance reference. OpenMap is optional and is only consulted for compatibility when switching to the regular World Map.
 
 Every page is available in 3D. Some floor shapes come from the dungeon's collision geometry, some use registered native minimap terrain, and a few use the original artwork to restore missing passages. The build keeps a full parchment page when the available cutout would hide part of a route or an entrance. The vertical spacing of the layers is illustrative.
 
-The Wailing Caverns parchment includes the eastern Winding Chasm, redrawn from the client's minimap terrain. Scholomance uses Blizzard's original layout tiles. Check **Route** tooltips for the floors that need more in-game verification.
+Wailing Caverns includes the eastern Winding Chasm in 3D. Its 2D view shows Blizzard's parchment. Scholomance uses Blizzard's original layout tiles. Check **Route** tooltips for floors that need more in-game verification.
 
 Sunken Temple uses the addon's in-game tracking for the six new pages. The Windows companion's older Sunken Temple preview still shows the original single page.
 
