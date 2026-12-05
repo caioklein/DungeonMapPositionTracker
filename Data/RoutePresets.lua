@@ -93,28 +93,49 @@ end
 
 local function blackmaw(view)
     local grove, cave, fallen, elders, burrow, lower = unpack(view.floors)
-    local entry, ridge, peak, thicket = unpack(grove.paths)
+    local entry, ridge = unpack(grove.paths)
     local wither = cave.paths[1]
     local tree, spirit = unpack(fallen.paths)
     local elder = elders.paths[1]
     local lowerBurrow, upperBurrow = unpack(burrow.paths)
     local varrox = lower.paths[1]
     local start = view.entrances[1]
-    local caveExit, outsideExit = { .803, .686 }, { .72, .321 }
-    grove.links[#grove.links + 1] = { outsideExit[1], outsideExit[2], 2, "East cave mouth", "The far opening of the Festering Grotto.", "east-grotto" }
-    cave.links[#cave.links + 1] = { caveExit[1], caveExit[2], 1, "East cave mouth", "Exit here and head south to the suspended bridge.", "east-grotto" }
-    grove.links[1] = { entry[#entry][1], entry[#entry][2], 2, "West cave mouth", "Entrance to the Festering Grotto.", "west-grotto" }
-    cave.links[1] = { wither[1][1], wither[1][2], 1, "West cave mouth", "Return to Blackmaw Grove.", "west-grotto" }
-    local outdoor = section(grove, { start[2], start[3] }, { .193, .706 }, slice(entry, 1, 8),
-        { .447, .422 }, slice(peak, 1, #peak), "Impaan the Imprisoner", slice(peak, 3, 1),
-        slice(ridge, 4, 11), { .631, .567 }, { .624, .617 }, { .642, .674 }, thicket[2],
-        { .674, .646 }, { .662, .602 }, "Bonesnout the Unbroken", { .631, .567 }, slice(ridge, 11, 1))
-    local grotto = section(cave, slice(wither, 1, 28), "Withermaw", slice(wither, 28, 22),
-        { .416, .412 }, { .449, .354 }, { .51, .298 }, { .552, .235 }, { .604, .222 },
-        { .656, .259 }, { .709, .223 }, { .748, .207 }, { .77, .283 }, { .757, .386 },
-        { .762, .467 }, { .754, .527 }, { .783, .604 }, caveExit)
-    local bridge = section(grove, outsideExit, { .726, .369 }, { .739, .414 }, { .73, .461 },
-        { .737, .493 }, slice(ridge, 16, 17))
+    local caveEast, groveEast = { .803, .686 }, { .72, .321 }
+    grove.links[#grove.links + 1] = { groveEast[1], groveEast[2], 2, "East cave mouth", "Enter Festering Grotto from Bonesnout's Thicket.", "east-grotto" }
+    cave.links[#cave.links + 1] = { caveEast[1], caveEast[2], 1, "East cave mouth", "Return to Bonesnout's Thicket.", "east-grotto" }
+    grove.links[1] = { entry[#entry][1], entry[#entry][2], 2, "West cave mouth", "Festering Grotto exit on the full clear route.", "west-grotto" }
+    cave.links[1] = { wither[1][1], wither[1][2], 1, "West cave mouth", "Exit here, then head for the suspension bridge.", "west-grotto" }
+    -- The climb and the return to the fork share the same switchback.
+    local switchback = {
+        { .49620, .60080 }, { .50262, .62970 }, { .50904, .66340 }, { .50476, .70353 },
+        { .49299, .75008 }, { .48015, .78860 }, { .46410, .79823 }, { .45447, .79984 },
+        { .44912, .78379 }, { .44805, .75811 }, { .44912, .72600 }, { .43949, .70995 },
+    }
+    local impaan = section(grove, { start[2], start[3] }, { .19872, .70514 }, { .21370, .66019 },
+        { .23617, .62006 }, { .26613, .58957 }, { .29823, .55586 }, { .33248, .53981 },
+        { .37314, .51894 }, { .40524, .51573 }, { .43307, .51894 }, { .45768, .53018 },
+        { .47480, .54462 }, { .48443, .56709 }, slice(switchback, 1, #switchback), "Impaan the Imprisoner")
+    local bonesnout = section(grove, grove.bosses["Impaan the Imprisoner"], slice(switchback, #switchback, 1),
+        { .49513, .56709 }, { .49727, .54944 }, { .51225, .54141 }, { .52509, .54141 },
+        { .53579, .55907 }, { .54650, .59438 }, { .55292, .64093 }, { .56255, .69872 },
+        { .58288, .74687 }, { .60428, .76292 }, { .63317, .76132 }, { .64601, .75169 },
+        { .65029, .72761 }, { .64815, .69551 }, { .64173, .66180 }, { .63638, .62167 },
+        { .63103, .58957 }, "Bonesnout the Unbroken")
+    local caveApproach = section(grove, grove.bosses["Bonesnout the Unbroken"], { .64173, .53018 },
+        { .64708, .50449 }, { .65564, .47721 }, { .66635, .44831 }, { .68454, .42584 },
+        { .69738, .39213 }, { .70808, .35843 }, groveEast)
+    local grotto = section(cave, caveEast, { .783, .604 }, { .754, .527 }, { .762, .467 },
+        { .757, .386 }, { .77, .283 }, { .748, .207 }, { .709, .223 }, { .656, .259 },
+        { .604, .222 }, { .552, .235 }, { .51, .298 }, { .449, .354 }, { .416, .412 },
+        slice(wither, 22, 28), "Withermaw", slice(wither, 28, 1))
+    local bridge = section(grove, slice(ridge, 1, #ridge))
+    grove.routeStyles = {
+        [impaan[2]] = { color = { .94, .51, .37 } },
+        [bonesnout[2]] = { color = { .47, .77, 1 }, shared = #switchback },
+        [caveApproach[2]] = { color = { 1, .86, .50 } },
+        [bridge[2]] = { color = { .89, .66, .44 } },
+    }
+    cave.routeStyles = { [grotto[2]] = { color = { .89, .66, .44 } } }
     local entryHall = section(fallen, slice(tree, 1, #tree))
     local toElders = section(burrow, slice(lowerBurrow, 1, 2), slice(upperBurrow, 32, #upperBurrow))
     local bloodmane = section(elders, slice(elder, 1, 25), "Elder Shaman Bloodmane", slice(elder, 26, #elder))
@@ -122,14 +143,15 @@ local function blackmaw(view)
     local returnFromSpirit = section(elders, slice(elder, #elder, 1))
     local behemoth = section(burrow, slice(upperBurrow, #upperBurrow, 14), "Blackmaw Behemoth", slice(upperBurrow, 13, 1))
     local final = section(lower, slice(varrox, 1, #varrox), "Varrox Bleakhoof")
-    grove.notes = "Take the uphill path to Impaan. Backtrack to the fork, descend into Bonesnout's Thicket, and kill four Legashi Ritualists before pulling Bonesnout. Enter the grotto next."
-    cave.notes = "Kill Withermaw, retrace to the cave fork, then take the upper loop to the eastern exit. Head south to the suspended bridge into the Fallen Grove."
+    grove.notes = "Follow red up to Impaan. Double back to the fork and follow blue through the thicket. Clear the four Ritualists before Bonesnout, then follow yellow to the east cave mouth."
+    cave.notes = "Take the upper loop from the east mouth to Withermaw. Retrace to the fork and take the lower tunnel to the west exit, then follow the bridge route into the Fallen Grove."
     fallen.notes = "Follow the switchbacks into the Hold. The spiked gate from the Elders leads back out to Elder Bramblesnap for Unbound Spirit."
     view.bossNotes = view.bossNotes or {}
     view.bossNotes["Bonesnout the Unbroken"] = "Kill the four Legashi Ritualists in the thicket to remove Profane Bulwark."
     recordRoutes(view, {
-        preset("Full clear", "Start in the grove and visit Impaan, Bonesnout, and Withermaw before crossing into the Hold.", 1,
-            { outdoor, grotto, bridge, entryHall, toElders, bloodmane, unbound, returnFromSpirit, behemoth, final }),
+        preset("Full clear", grove.notes, 1,
+            { impaan, bonesnout, caveApproach, grotto, bridge, entryHall, toElders, bloodmane, unbound,
+                returnFromSpirit, behemoth, final }),
         preset("Inner Hold", "Begin at the eastern suspension bridge and cross into the Fallen Grove.", 3,
             { entryHall, toElders, bloodmane, unbound, returnFromSpirit, behemoth, final }),
     }, true)
@@ -138,21 +160,27 @@ end
 local function shapersTerrace(view)
     local grounds, cave = unpack(view.floors)
     local main, cinder = unpack(grounds.paths)
+    local overlook = {
+        { .2365, .695 }, { .225, .692 }, { .213, .681 }, { .201, .675 }, { .179, .672 },
+    }
+    view.entrances[1] = { 1, overlook[1][1], overlook[1][2], "Terrace Overlook entrance", "dungeon" }
     grounds.bosses["Ravasaur Hunters"] = nil
     view.roamingBosses = { ["Ravasaur Hunters"] = true }
     view.bossNotes = { ["Ravasaur Hunters"] = "Roaming enemies along the Path of the Shaper.",
         ["Nanaya"] = "Activate the four Titan panels and defeat their summoned guardians first." }
-    local circuit = section(grounds, slice(main, 1, 5), "Titanosaur", slice(cinder, 1, #cinder),
-        "Cinder", slice(cinder, #cinder, 1), slice(main, 6, 10), { .273, .4 }, slice(main, 55, 59),
+    local circuit = section(grounds, slice(overlook, 1, #overlook), "Cinder", slice(cinder, #cinder - 1, 1),
+        "Titanosaur", slice(main, 6, 10), { .273, .4 }, slice(main, 55, 59),
         "Snowtalon", slice(main, 60, 70), "Vitrix", slice(main, 70, 63), { .214, .293 }, slice(main, 57, 48),
         "Bolt", slice(main, 47, 46), "Venomridge", slice(main, 45, 39), "Thunderhoof", slice(main, 38, 23),
         "Direhorn Matriarch", slice(main, 22, 16), slice(main, 73, #main), "Nanaya")
-    local panels = section(grounds, slice(main, 1, 5), slice(cinder, 1, #cinder), "Cinder",
-        slice(cinder, #cinder, 1), slice(main, 6, 10), { .273, .4 }, slice(main, 55, 59), "Snowtalon",
+    local panels = section(grounds, slice(overlook, 1, #overlook), "Cinder",
+        slice(cinder, #cinder - 1, 1), slice(main, 6, 10), { .273, .4 }, slice(main, 55, 59), "Snowtalon",
         slice(main, 60, 70), "Vitrix", slice(main, 70, 63), { .214, .293 }, slice(main, 57, 48), "Bolt",
         slice(main, 49, 54), slice(main, 10, 16), slice(main, 73, #main), "Nanaya")
-    grounds.notes = "Summon Cinder south of the waterfall, Snowtalon behind it, Vitrix in the Regrowth Vestibule, and Bolt at the southern panel. After all four, cross from the Commons to Nanaya."
-    cave.notes = "Prismatic Talus is a side cave. Return through its entrance to continue the terrace circuit."
+    grounds.notes = "Start at Terrace Overlook. Visit Cinder, Titanosaur, Snowtalon, and Vitrix. Backtrack for Bolt and Venomridge, then pass Thunderhoof and circle Shaper's Plateau to Direhorn Matriarch. Cross from the Commons to Nanaya."
+    cave.notes = "Prismatic Talus is an optional detour if the rare is up. Return through the cave mouth to continue the terrace circuit."
+    local mouth = grounds.links[1]
+    grounds.links[1] = { mouth[1], mouth[2], mouth[3], "Prismatic Talus", "Optional detour if the rare is up." }
     recordRoutes(view, {
         preset("Terrace circuit", grounds.notes, 1, { circuit }),
         preset("Panels and Nanaya", "Activate all four Titan panels, then return to the Commons from Bolt and cross to Nanaya. Bring 15 crystals of each color.",

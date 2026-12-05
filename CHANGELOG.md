@@ -1,3 +1,10 @@
+# 1.1.1
+
+- A small moving arrow shows which way to follow a route in 2D and 3D, even when the trail doubles back.
+- The route picker and map view picker have matching gold dropdown arrows.
+- **Blackmaw Hold** follows red to Impaan, blue through the thicket to Bonesnout, and yellow to the east cave mouth. The route continues through Withermaw's cave and out the west mouth toward the suspension bridge.
+- **Shaper's Terrace** starts at Terrace Overlook. The full circuit visits Cinder, Titanosaur, Snowtalon, Vitrix, Bolt, Venomridge, Thunderhoof, Direhorn Matriarch, and Nanaya. Prismatic Talus is an optional detour.
+
 # 1.1.0
 
 ### Maps and controls

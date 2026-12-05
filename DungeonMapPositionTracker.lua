@@ -44,6 +44,30 @@ local function button(frame, text, width, onClick)
     return control
 end
 
+local function decorateDropdown(control, caption)
+    local divider = control:CreateTexture(nil, "ARTWORK")
+    divider:SetPoint("TOPRIGHT", -26, -6)
+    divider:SetPoint("BOTTOMRIGHT", -26, 6)
+    divider:SetWidth(1)
+    divider:SetColorTexture(unpack(palette.line))
+    for index = 1, 2 do
+        local edge = control:CreateLine(nil, "OVERLAY")
+        edge:SetStartPoint("RIGHT", control, index == 1 and -19 or -9, 2)
+        edge:SetEndPoint("RIGHT", control, -14, -3)
+        edge:SetThickness(1.8)
+        edge:SetColorTexture(0.94, 0.75, 0.48, 1)
+    end
+    control.label:ClearAllPoints()
+    if caption then
+        local heading = label(control, "GameFontHighlightSmall", palette.muted)
+        heading:SetPoint("LEFT", 10, 0)
+        heading:SetText(caption)
+        control.label:SetPoint("LEFT", 50, 0)
+    else
+        control.label:SetPoint("CENTER", -11, 0)
+    end
+end
+
 local function setEnabled(control, enabled)
     control:SetEnabled(enabled)
     control:SetAlpha(enabled and 1 or 0.4)
@@ -158,6 +182,7 @@ local routeLayer = CreateFrame("Frame", nil, page)
 routeLayer:SetAllPoints()
 routeLayer:SetFrameLevel(page:GetFrameLevel() + 1)
 routeLayer:Hide()
+local routeFlow = atlas.NewRouteFlow(routeLayer)
 
 local markerLayer = CreateFrame("Frame", nil, page)
 markerLayer:SetAllPoints()
@@ -335,36 +360,44 @@ local function placeRoute(width, height)
     if not routeLayer:IsShown() then return end
     if stackActive and not stack.layout then return end
     local host = stackActive and stack.root or page
-    for index, segment in ipairs(routeSegments) do
-        local path = routeLines[index]
-        if not path then
-            local shadow = routeLayer:CreateLine(nil, "BORDER")
-            shadow:SetThickness(5)
-            shadow:SetColorTexture(0.20, 0.10, 0.038, 0.90)
-            local stroke = routeLayer:CreateLine(nil, "ARTWORK")
-            stroke:SetThickness(2.5)
-            path = { shadow, stroke }
-            routeLines[index] = path
-        end
-        local alpha = stackActive and segment.floor ~= floor.index and (stack.opacity or 0.12) or 1
-        path[1]:SetAlpha(alpha)
-        path[2]:SetAlpha(alpha)
-        if segment.finalApproach then path[2]:SetColorTexture(0.43, 0.83, 1, 1)
-        else path[2]:SetColorTexture(1, 0.79, 0.32, 1) end
+    routeFlow.host = host
+    local visible = 0
+    for _, segment in ipairs(routeSegments) do
         local x0, y0, x1, y1 = segment[1] * width, segment[2] * height, segment[3] * width, segment[4] * height
         if stackActive then
             x0, y0 = stack:Project(segment.floor or floor.index, segment[1], segment[2])
             x1, y1 = stack:Project(segment.floor or floor.index, segment[3], segment[4])
         end
-        for _, line in ipairs(path) do
-            line:SetStartPoint("TOPLEFT", host, x0, -y0)
-            line:SetEndPoint("TOPLEFT", host, x1, -y1)
-            line:Show()
+        segment.screenX0, segment.screenY0, segment.screenX1, segment.screenY1 = x0, y0, x1, y1
+        if not segment.shared then
+            visible = visible + 1
+            local path = routeLines[visible]
+            if not path then
+                local shadow = routeLayer:CreateLine(nil, "BORDER")
+                shadow:SetThickness(5)
+                shadow:SetColorTexture(0.20, 0.10, 0.038, 0.90)
+                local stroke = routeLayer:CreateLine(nil, "ARTWORK")
+                stroke:SetThickness(2.5)
+                path = { shadow, stroke }
+                routeLines[visible] = path
+            end
+            local alpha = stackActive and segment.floor ~= floor.index and (stack.opacity or 0.12) or 1
+            for _, line in ipairs(path) do
+                line:SetAlpha(alpha)
+                line:SetStartPoint("TOPLEFT", host, x0, -y0)
+                line:SetEndPoint("TOPLEFT", host, x1, -y1)
+                line:Show()
+            end
+            local color = segment.color
+            if color then path[2]:SetColorTexture(color[1], color[2], color[3], 1)
+            elseif segment.finalApproach then path[2]:SetColorTexture(0.43, 0.83, 1, 1)
+            else path[2]:SetColorTexture(1, 0.79, 0.32, 1) end
         end
     end
-    for index = #routeSegments + 1, #routeLines do
+    for index = visible + 1, #routeLines do
         for _, line in ipairs(routeLines[index]) do line:Hide() end
     end
+    routeFlow:Advance(0)
 end
 
 local syncingOpacity
@@ -600,19 +633,20 @@ local function buildRouteSegments()
     routeSegments = {}
     if not floor then return end
     local paths = floor.paths or {}
-    local function addSegments(level, path, limit, xStop, yStop, xBoss, yBoss, finalApproach)
+    local function addSegments(level, path, limit, xStop, yStop, xBoss, yBoss, finalApproach, style)
         local lastX, lastY
-        local function addPoint(x, y)
+        local function addPoint(x, y, shared)
             local artX, artY = atlas.ArtPoint(level, x, y)
             if artX and lastX and (lastX ~= artX or lastY ~= artY) then
                 routeSegments[#routeSegments + 1] = {
                     lastX, lastY, artX, artY, floor = level.index, finalApproach = finalApproach,
+                    color = style and style.color, shared = shared,
                 }
             end
             lastX, lastY = artX, artY
         end
         for index = 1, math.min(limit or #path, #path) do
-            addPoint(path[index][1], path[index][2])
+            addPoint(path[index][1], path[index][2], style and style.shared and index <= style.shared + 1)
         end
         if xStop then addPoint(xStop, yStop) end
         if xBoss then addPoint(xBoss, yBoss) end
@@ -629,7 +663,8 @@ local function buildRouteSegments()
             if path and (level == floor or stackActive and stack:Includes(level.index)) then
                 local finalApproach = target and routeTarget == dungeon.guardianTarget and index >= dungeon.guardianReturnStep
                     or not target and preset and preset.guardian and index + 1 >= dungeon.guardianReturnStep
-                addSegments(level, path, step[3], step[4], step[5], step[6], step[7], finalApproach)
+                local style = level.routeStyles and level.routeStyles[step[2]]
+                addSegments(level, path, step[3], step[4], step[5], step[6], step[7], finalApproach, style)
             end
         end
     elseif floor.fullPaths then
@@ -637,6 +672,7 @@ local function buildRouteSegments()
     else
         for _, path in ipairs(paths) do addSegments(floor, path) end
     end
+    routeFlow:SetSegments(routeSegments, floor)
 end
 
 local function refreshRoute()
@@ -689,6 +725,7 @@ runButton = button(sidebar, "Full clear", 192, function()
     runMenu:Show()
 end)
 runButton:Hide()
+decorateDropdown(runButton, "Route")
 runMenu:SetPoint("TOPRIGHT", runButton, "BOTTOMRIGHT", 4, -3)
 
 guardianRoute = button(guideCard, "Guardian route", 174, function()
@@ -729,12 +766,7 @@ local stackButton = button(window, "2D", 65, function()
     modeMenu:SetShown(not modeMenu:IsShown())
 end)
 stackButton:SetPoint("TOPRIGHT", routeButton, "TOPLEFT", -6, 0)
-stackButton.label:ClearAllPoints()
-stackButton.label:SetPoint("CENTER", -6, 0)
-local arrow = stackButton:CreateTexture(nil, "ARTWORK")
-arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
-arrow:SetPoint("RIGHT", -7, 0)
-arrow:SetSize(12, 12)
+decorateDropdown(stackButton)
 modeMenu:SetPoint("TOPLEFT", stackButton, "BOTTOMLEFT", 0, -3)
 local modeChoices = {}
 for index, name in ipairs({ "2D", "3D" }) do
@@ -1277,6 +1309,7 @@ switchView = function(enabled)
         overlay:SetAllPoints(host)
     end
     routeLayer:SetFrameLevel(level)
+    routeFlow.frame:SetFrameLevel(level + 1)
     markerLayer:SetFrameLevel(level + 1)
     for _, group in ipairs({ pins, transitions, entrances, guardPins }) do
         for _, pin in ipairs(group) do pin:SetFrameLevel(level + 4) end
@@ -1660,6 +1693,7 @@ window:SetScript("OnUpdate", function(_, dt)
         end
     end
     if stackActive then stack:AdvanceLinks(dt) end
+    if routeLayer:IsShown() then routeFlow:Advance(dt) end
     elapsed = elapsed + dt
     if elapsed >= 0.10 then
         updateTracking()
