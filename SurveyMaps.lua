@@ -54,9 +54,22 @@ function atlas.MapView(base, in3D)
     return atlas.ApplyRoutePresets(view)
 end
 
-function atlas.ViewFloor(view, page, previous)
+function atlas.ViewFloor(view, page, previous, route)
     if not view then return end
     if not view.sectionView then return view.floors[page] and page end
+    if route then
+        local first
+        for _, step in ipairs(route.steps or {}) do
+            local index = step[1]
+            if view.floors[index] and view.floors[index].page == page then
+                if index == previous then return index end
+                first = first or index
+            end
+        end
+        local start = view.floors[route.start]
+        if start and start.page == page then return route.start end
+        if first then return first end
+    end
     if previous and view.floors[previous] and view.floors[previous].page == page then return previous end
     for index, floor in ipairs(view.floors) do
         if floor.page == page then return index end

@@ -30,7 +30,7 @@ The list uses WoW Forever drop records first. Classic raid drops appear with a *
 
 ### Sunken Temple
 
-Open Sunken Temple from the dungeon list or enter `/dmpt map 109`. **Guardian route** and Jammal'an's skull both show the route through the six troll balconies. Follow gold from the entrance landing up the northwest spiral, then clear the six numbered stops around the upper ring. Retrace your steps back to the landing and follow blue up the east spiral to Jammal'an. Each labeled stair marker names the destination when hovered and opens it when clicked.
+Open Sunken Temple from the dungeon list or enter `/dmpt map 109`. **Guardian route** and Jammal'an's skull both show the route through the six troll balconies. Take the northwest spiral from the entrance landing and clear the six numbered stops around the upper ring. Retrace your steps to the landing, then take the east spiral to Jammal'an. Each labeled stair marker names the destination when hovered and opens it when clicked.
 
 The Guardian Balconies and the Hall of the Cursed have separate pages. The lower Hall of Serpents and Pit of Refuse cover the optional statue puzzle and Atal'alarion. The guardian numbers label physical stops around the ring.
 

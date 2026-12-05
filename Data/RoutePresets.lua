@@ -18,6 +18,9 @@ local function section(floor, ...)
         elseif type(part[1]) == "table" then
             local path, start, finish = part[1], part[2], part[3]
             for index = start, finish, start <= finish and 1 or -1 do points[#points + 1] = path[index] end
+        elseif part.boss then
+            points[#points + 1] = { part[1], part[2] }
+            stops[#stops + 1] = { part.boss, #points }
         else
             points[#points + 1] = part
         end
@@ -91,9 +94,100 @@ local function maraudon(view)
     }, true)
 end
 
+local function drownedCity(view)
+    local city, depths = unpack(view.floors)
+    local start = view.entrances[1]
+    local cityStairs, depthsStairs = city.links[2], depths.links[2]
+    city.links[2] = { cityStairs[1], cityStairs[2], 2, "Deep Archives passage",
+        "Take this passage to Primeval Elemental.", "deep-archives" }
+    depths.links[2] = { depthsStairs[1], depthsStairs[2], 1, "Deep Archives passage",
+        "Return this way and retrace your steps to the east corridor.", "deep-archives" }
+
+    local archives = {
+        { .66030, .54934 }, { .65859, .56990 }, { .65859, .58660 }, { .65431, .59945 },
+        { .64488, .60716 }, { .62518, .61358 }, { .60291, .61872 }, { .58064, .63029 },
+        { .56180, .64185 }, { .55409, .65470 }, { .55238, .68039 }, { .55238, .71123 },
+        { .54981, .74463 }, { .54552, .76519 }, { .53953, .77804 }, { .53182, .78703 },
+    }
+    local varTaka = {
+        archives[#archives], { .52411, .79217 }, { .51811, .79089 }, { .51469, .78189 },
+        { .51383, .76134 }, { .51469, .73307 },
+    }
+    local passage = {
+        archives[#archives], { .54295, .78446 }, { .55066, .78832 }, { .55837, .79603 },
+        { .56351, .81016 }, { .57379, .82172 }, { cityStairs[1], cityStairs[2] },
+    }
+    local hollow = section(city, { start[2], start[3] },
+        { .82904, .50438 }, { .80763, .49153 }, { .78621, .46969 }, { .77165, .45555 },
+        { .76052, .45427 }, { .74767, .45941 }, { .73568, .47097 }, { .72369, .48896 },
+        { .71598, .50695 }, { .71341, .52493 }, { .71426, .54806 }, "Zul'Alai",
+        { .70741, .57119 }, { .69799, .57890 }, { .69028, .57633 }, { .68343, .56605 },
+        { .67658, .55191 }, { .66887, .54421 }, slice(archives, 1, #archives),
+        slice(varTaka, 2, #varTaka), "Var'Taka", slice(varTaka, #varTaka, 1),
+        slice(passage, 2, #passage))
+    local chamber = {
+        { depthsStairs[1], depthsStairs[2] }, { .309, .777 }, { .344, .777 },
+        { .369, .749 }, { .403, .697 }, { .432, .642 }, { .458, .583 }, { .474, .551 },
+        { .481, .516 }, { .490, .481 }, { .514, .451 }, { .555, .454 }, { .600, .471 },
+        { .6251, .4947 },
+    }
+    local elemental = section(depths, slice(chamber, 1, #chamber), "Primeval Elemental", slice(chamber, #chamber, 1))
+    local upperCity = section(city, slice(passage, #passage, 2), slice(archives, #archives, 1),
+        { .66373, .53007 }, { .66287, .49795 }, { .66030, .45941 }, { .66030, .43628 },
+        { .65602, .42343 }, { .64745, .41958 }, { .63461, .41829 }, { .61148, .42215 },
+        { .59606, .42343 }, { .58921, .41572 }, { .58750, .39260 }, { .58578, .37204 },
+        { .57893, .35919 }, { .56694, .35277 }, { .55495, .35277 }, "Captain Dreadrise",
+        { .53696, .37718 }, { .53268, .40030 }, { .52840, .41572 }, { .51897, .42728 },
+        { .50955, .43114 }, { .49242, .43114 }, { .47358, .42857 }, { .45987, .42985 },
+        { .44959, .43499 }, { .44188, .44656 }, { .43846, .46069 }, { .43846, .49152 },
+        { .43760, .51465 }, { .43246, .52493 }, { .42218, .53135 }, { .40505, .53521 },
+        { .38278, .53392 }, { .35880, .53264 }, { .35109, .52878 }, "Deathless Guardians",
+        { .33739, .53007 }, { .33053, .53778 }, { .31683, .54163 }, { .29028, .54291 },
+        { .26030, .54420 }, { .23289, .54163 }, { .21490, .53777 }, { .20377, .53263 },
+        { .19863, .52493 }, { .19863, .51465 }, "Min'loth the Serpent")
+    city.notes = "After Zul'Alai and Var'Taka, enter the passage at the south end of Deep Archives for Primeval Elemental. Return the same way, then take the east corridor north to Captain Dreadrise."
+    depths.notes = "Defeat Primeval Elemental, retrace your steps to the Deep Archives passage, and backtrack to the east corridor."
+    recordRoutes(view, { preset("Full clear", city.notes, 1, { hollow, elemental, upperCity }) }, true)
+end
+
+local function wetlands(view)
+    local floor = view.floors[1]
+    local start = view.entrances[1]
+    local fork = { .10063, .47335 }
+    local horrorApproach = {
+        fork, { .09421, .45728 }, { .08778, .43961 }, { .08136, .42034 }, { .07707, .40267 },
+        { .07707, .38661 },
+    }
+    local track = section(floor, { start[2], start[3] },
+        { .87699, .25328 }, { .85022, .24525 }, { .82344, .23561 }, { .80096, .23722 },
+        { .78918, .22598 }, { .77633, .20991 }, { .76883, .20831 }, { .75598, .21795 },
+        { .74099, .23401 }, { .71529, .24846 }, { .68531, .25971 }, { .66496, .26935 },
+        { .64140, .28541 }, { .61677, .30147 }, { .60285, .31111 }, { .59000, .33360 },
+        { .57929, .35287 }, { .56537, .37536 }, "Saltspine",
+        { .53432, .41070 }, { .51397, .42997 }, { .49149, .44925 }, { .46686, .46692 },
+        { .44116, .47816 }, { .41439, .48619 }, { .38654, .48780 }, { .35870, .48780 },
+        { .34585, .49101 }, { .33729, .49904 }, { .32979, .51511 },
+        { .31908, .52314, boss = "Shadetooth" }, { .31052, .51992 },
+        { .30409, .50707 }, { .29981, .48780 }, { .29231, .47013 }, { .28160, .45086 },
+        { .27089, .43961 }, { .26019, .43801 }, { .25590, .45246 }, { .25269, .47334 },
+        { .24626, .49262 }, { .23556, .50226 }, { .22592, .50547 }, { .21200, .49744 },
+        { .19272, .48941 }, { .17131, .48298 }, { .14668, .47977 }, { .12526, .48138 },
+        { .11027, .47977 }, slice(horrorApproach, 1, #horrorApproach), "Highland Horror",
+        slice(horrorApproach, #horrorApproach, 1),
+        { .09314, .49101 }, { .08885, .52153 }, { .08457, .55366 }, { .08243, .58578 },
+        { .08457, .60988 }, { .09099, .62915 }, { .10813, .64040 }, { .12098, .65646 },
+        { .13597, .68216 }, { .14561, .69180 }, { .16060, .70304 }, { .17452, .70786 },
+        { .18844, .72071 }, { .20236, .73034 }, { .21307, .73195 }, { .22485, .72231 },
+        { .23663, .71428 }, { .24841, .71107 }, { .26126, .71749 }, { .27518, .72713 },
+        { .28910, .73195 }, { .30088, .72874 }, { .31266, .71749 }, { .32444, .69661 },
+        { .33193, .67734 }, "Relic Guardian")
+    floor.notes = "Do NOT touch the tall grass or it will spawn raptors. Pull the second boss to the water area for an easier fight as he fears your party."
+    recordRoutes(view, { preset("Full clear", floor.notes, 1, { track }) }, true)
+end
+
 local function blackmaw(view)
     local grove, cave, fallen, elders, burrow, lower = unpack(view.floors)
-    local entry, ridge = unpack(grove.paths)
+    local entry = grove.paths[1]
     local wither = cave.paths[1]
     local tree, spirit = unpack(fallen.paths)
     local elder = elders.paths[1]
@@ -128,14 +222,15 @@ local function blackmaw(view)
         { .757, .386 }, { .77, .283 }, { .748, .207 }, { .709, .223 }, { .656, .259 },
         { .604, .222 }, { .552, .235 }, { .51, .298 }, { .449, .354 }, { .416, .412 },
         slice(wither, 22, 28), "Withermaw", slice(wither, 28, 1))
-    local bridge = section(grove, slice(ridge, 1, #ridge))
-    grove.routeStyles = {
-        [impaan[2]] = { color = { .94, .51, .37 } },
-        [bonesnout[2]] = { color = { .47, .77, 1 }, shared = #switchback },
-        [caveApproach[2]] = { color = { 1, .86, .50 } },
-        [bridge[2]] = { color = { .89, .66, .44 } },
-    }
-    cave.routeStyles = { [grotto[2]] = { color = { .89, .66, .44 } } }
+    local exit, crossing = grove.links[1], grove.links[2]
+    local bridge = section(grove, { exit[1], exit[2] },
+        { .47551, .33218 }, { .46952, .35660 }, { .46267, .38230 }, { .46095, .40158 },
+        { .46267, .41957 }, { .46867, .43885 }, { .47809, .45684 }, { .49266, .47483 },
+        { .50979, .49153 }, { .52778, .50567 }, { .54920, .51723 }, { .57148, .52751 },
+        { .59547, .53394 }, { .61860, .54036 }, { .64431, .54421 }, { .67344, .54421 },
+        { .70085, .54421 }, { .72570, .54163 }, { .74883, .53649 }, { .76597, .52749 },
+        { .77453, .51978 }, { crossing[1], crossing[2] })
+    grove.sharedRouteSegments = { [bonesnout[2]] = #switchback }
     local entryHall = section(fallen, slice(tree, 1, #tree))
     local toElders = section(burrow, slice(lowerBurrow, 1, 2), slice(upperBurrow, 32, #upperBurrow))
     local bloodmane = section(elders, slice(elder, 1, 25), "Elder Shaman Bloodmane", slice(elder, 26, #elder))
@@ -143,7 +238,7 @@ local function blackmaw(view)
     local returnFromSpirit = section(elders, slice(elder, #elder, 1))
     local behemoth = section(burrow, slice(upperBurrow, #upperBurrow, 14), "Blackmaw Behemoth", slice(upperBurrow, 13, 1))
     local final = section(lower, slice(varrox, 1, #varrox), "Varrox Bleakhoof")
-    grove.notes = "Follow red up to Impaan. Double back to the fork and follow blue through the thicket. Clear the four Ritualists before Bonesnout, then follow yellow to the east cave mouth."
+    grove.notes = "Climb to Impaan, then double back to the fork and loop through the thicket. Clear the four Ritualists before Bonesnout, then enter the east cave mouth. After Withermaw, leave by the west mouth and cross the suspension bridge."
     cave.notes = "Take the upper loop from the east mouth to Withermaw. Retrace to the fork and take the lower tunnel to the west exit, then follow the bridge route into the Fallen Grove."
     fallen.notes = "Follow the switchbacks into the Hold. The spiked gate from the Elders leads back out to Elder Bramblesnap for Unbound Spirit."
     view.bossNotes = view.bossNotes or {}
@@ -190,7 +285,8 @@ end
 
 function atlas.ApplyRoutePresets(base)
     local id = base.id
-    if id ~= 109 and id ~= 189 and id ~= 329 and id ~= 349 and id ~= 429 and id ~= 2974 and id ~= 3001 then return base end
+    if id ~= 109 and id ~= 189 and id ~= 329 and id ~= 349 and id ~= 429 and id ~= 2970
+        and id ~= 2974 and id ~= 2998 and id ~= 3001 then return base end
     local view = copy(base)
     view.floors = {}
     for index, original in ipairs(base.floors) do
@@ -201,8 +297,12 @@ function atlas.ApplyRoutePresets(base)
     view.entrances = copy(base.entrances)
     if id == 349 then
         maraudon(view)
+    elseif id == 2970 then
+        drownedCity(view)
     elseif id == 2974 then
         blackmaw(view)
+    elseif id == 2998 then
+        wetlands(view)
     elseif id == 3001 then
         shapersTerrace(view)
     elseif id == 329 then
@@ -233,7 +333,7 @@ function atlas.ApplyRoutePresets(base)
         local altar = base.bossRoutes["Atal'alarion"]
         view.routes = {
             { name = "Temple route", start = base.entryFloor },
-            { name = "Guardian circuit", start = base.entryFloor, steps = { unpack(guardian, 2) }, guardian = true,
+            { name = "Guardian circuit", start = base.entryFloor, steps = { unpack(guardian, 2) },
                 notes = "Clear the six Guardian Balconies, then return to the landing and follow the east spiral to Jammal'an." },
             { name = "Statue puzzle", start = base.entryFloor, steps = { unpack(altar, 2) },
                 notes = "Use the lower altar, complete the statue puzzle, then descend to Atal'alarion." },

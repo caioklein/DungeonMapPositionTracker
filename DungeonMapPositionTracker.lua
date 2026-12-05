@@ -378,6 +378,7 @@ local function placeRoute(width, height)
                 shadow:SetColorTexture(0.20, 0.10, 0.038, 0.90)
                 local stroke = routeLayer:CreateLine(nil, "ARTWORK")
                 stroke:SetThickness(2.5)
+                stroke:SetColorTexture(1, 0.79, 0.32, 1)
                 path = { shadow, stroke }
                 routeLines[visible] = path
             end
@@ -388,10 +389,6 @@ local function placeRoute(width, height)
                 line:SetEndPoint("TOPLEFT", host, x1, -y1)
                 line:Show()
             end
-            local color = segment.color
-            if color then path[2]:SetColorTexture(color[1], color[2], color[3], 1)
-            elseif segment.finalApproach then path[2]:SetColorTexture(0.43, 0.83, 1, 1)
-            else path[2]:SetColorTexture(1, 0.79, 0.32, 1) end
         end
     end
     for index = visible + 1, #routeLines do
@@ -610,18 +607,15 @@ local routeButton, guardianRoute, runButton
 
 local function currentRoute()
     if not dungeon.routes then return end
-    if dungeon.id == 229 and floor.wing and floor.wing ~= "entrance" then
-        return dungeon.routes[floor.wing == "lower" and 2 or 1]
-    end
     if routeChoice and dungeon.routes[routeChoice] then return dungeon.routes[routeChoice] end
-    if dungeon.id == 189 or dungeon.id == 329 or dungeon.id == 429 then
+    if dungeon.id == 189 or dungeon.id == 229 or dungeon.id == 329 or dungeon.id == 429 then
         for _, route in ipairs(dungeon.routes) do
             for _, step in ipairs(route.steps or {}) do
                 if step[1] == floor.index then return route end
             end
         end
     end
-    return dungeon.routes[(dungeon.id == 229 and floor.index <= 3 and not stackActive and 2) or 1]
+    return dungeon.routes[1]
 end
 
 local function bossPlan(name)
@@ -633,20 +627,19 @@ local function buildRouteSegments()
     routeSegments = {}
     if not floor then return end
     local paths = floor.paths or {}
-    local function addSegments(level, path, limit, xStop, yStop, xBoss, yBoss, finalApproach, style)
+    local function addSegments(level, path, limit, xStop, yStop, xBoss, yBoss, sharedStart)
         local lastX, lastY
         local function addPoint(x, y, shared)
             local artX, artY = atlas.ArtPoint(level, x, y)
             if artX and lastX and (lastX ~= artX or lastY ~= artY) then
                 routeSegments[#routeSegments + 1] = {
-                    lastX, lastY, artX, artY, floor = level.index, finalApproach = finalApproach,
-                    color = style and style.color, shared = shared,
+                    lastX, lastY, artX, artY, floor = level.index, shared = shared,
                 }
             end
             lastX, lastY = artX, artY
         end
         for index = 1, math.min(limit or #path, #path) do
-            addPoint(path[index][1], path[index][2], style and style.shared and index <= style.shared + 1)
+            addPoint(path[index][1], path[index][2], sharedStart and index <= sharedStart + 1)
         end
         if xStop then addPoint(xStop, yStop) end
         if xBoss then addPoint(xBoss, yBoss) end
@@ -661,10 +654,8 @@ local function buildRouteSegments()
             local level = dungeon.floors[step[1]]
             local path = level and level.paths and level.paths[step[2]]
             if path and (level == floor or stackActive and stack:Includes(level.index)) then
-                local finalApproach = target and routeTarget == dungeon.guardianTarget and index >= dungeon.guardianReturnStep
-                    or not target and preset and preset.guardian and index + 1 >= dungeon.guardianReturnStep
-                local style = level.routeStyles and level.routeStyles[step[2]]
-                addSegments(level, path, step[3], step[4], step[5], step[6], step[7], finalApproach, style)
+                local sharedStart = level.sharedRouteSegments and level.sharedRouteSegments[step[2]]
+                addSegments(level, path, step[3], step[4], step[5], step[6], step[7], sharedStart)
             end
         end
     elseif floor.fullPaths then
@@ -710,6 +701,7 @@ runButton = button(sidebar, "Full clear", 192, function()
             choice = button(runMenu, "", 184, function()
                 local selected = dungeon.routes[index]
                 routeTarget, routeChoice, routeVisible = nil, index, true
+                if not stackActive then lastSection = nil end
                 runMenu:Hide()
                 selectFloor(selected.start)
             end)
@@ -735,7 +727,7 @@ guardianRoute:SetPoint("BOTTOM", 0, 8)
 guardianRoute:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Unlock Jammal'an")
-    GameTooltip:AddLine("Follow gold to the six numbered balconies and back to the entrance landing. Then follow blue to Jammal'an.", 0.93, 0.83, 0.64, true)
+    GameTooltip:AddLine("Follow the route to the six numbered balconies and back to the entrance landing. Then take the east spiral to Jammal'an.", 0.93, 0.83, 0.64, true)
     GameTooltip:Show()
 end)
 guardianRoute:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -1131,7 +1123,8 @@ renderFloor = function(index, landingX, landingY)
     if floor and stackActive then
         stack:Select(index, false)
         lastSection = index
-        if floor.wing and floor.wing ~= "entrance" then
+        -- Only Spire's surveyed 3D sections hide the opposite wing.
+        if dungeon.id == 229 and (floor.wing == "upper" or floor.wing == "lower") then
             routeChoice = floor.wing == "lower" and 2 or 1
             local plan = routeTarget and dungeon.bossRoutes[routeTarget]
             local targetFloor = plan and dungeon.floors[plan[#plan][1]]
@@ -1293,7 +1286,8 @@ switchView = function(enabled)
         end)
     end
     stack:Load(dungeon)
-    local index = oldPage and atlas.ViewFloor(dungeon, oldPage, lastSection)
+    local browseRoute = (manualFloor or not visitID) and dungeon and dungeon.routes and dungeon.routes[routeChoice]
+    local index = oldPage and atlas.ViewFloor(dungeon, oldPage, lastSection, browseRoute)
     if oldPage then floor = nil end
     stack.root:SetShown(stackActive)
     stackButton.label:SetText(stackActive and "3D" or "2D")
@@ -1427,8 +1421,9 @@ local function show(id, titleOverride)
     bossScroll:SetVerticalScroll(0)
     local suggested = visitID and baseDungeon and atlas.SuggestFloor(baseDungeon)
     local native = suggested and suggested.index or (visitID and visitID == lastVisit and lastFloor)
+    local browseRoute = not visitID and dungeon and dungeon.routes and dungeon.routes[routeChoice]
     renderFloor(native and atlas.ViewFloor(dungeon, native, lastSection)
-        or (dungeon and dungeon.entryFloor) or 1)
+        or (browseRoute and browseRoute.start) or (dungeon and dungeon.entryFloor) or 1)
     atlas.UpdateNavigation(visitID and baseDungeon or nil)
     updateTracking()
 end

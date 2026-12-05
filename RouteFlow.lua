@@ -3,7 +3,7 @@ local _, atlas = ...
 local RouteFlow = {}
 RouteFlow.__index = RouteFlow
 -- Measure motion on the source parchment so zoom and 3D tilt keep the same timing.
-local speed, trailLength, pauseDistance = 69, 32, 32
+local speed, trailLength, pauseDistance = 103.5, 32, 32
 
 function atlas.NewRouteFlow(layer)
     local frame = CreateFrame("Frame", nil, layer)
@@ -77,13 +77,9 @@ function RouteFlow:Advance(elapsed)
             local x0, y0 = segment.screenX0, segment.screenY0
             local dx, dy = segment.screenX1 - x0, segment.screenY1 - y0
             local alpha = .16 + .50 * (math.min(piece.finish, distance) - tail) / trailLength
-            local r, g, b = 1, .94, .79
-            if segment.color then
-                r, g, b = .62 + .38 * segment.color[1], .57 + .38 * segment.color[2], .51 + .38 * segment.color[3]
-            end
             used = used + 1
             drawLine(self, used, x0 + dx * start, y0 + dy * start, x0 + dx * finish, y0 + dy * finish,
-                2.7, r, g, b, alpha)
+                2.7, 1, .94, .79, alpha)
         end
     end
 

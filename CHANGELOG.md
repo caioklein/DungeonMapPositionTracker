@@ -1,3 +1,10 @@
+# 1.1.2
+
+- The route selector switches between Upper and Lower Blackrock Spire in 2D and keeps the selected wing when you move between map views.
+- The 3D route selector now respects your choice in Stratholme and Dire Maul.
+- Updated the routes in The Drowned City, Blackmaw Hold, and Excavation Site: Wetlands. The Wetlands guide explains how to avoid the tall grass and where to pull Shadetooth.
+- All routes use the same gold line, and the direction arrow moves 50% faster.
+
 # 1.1.1
 
 - A small moving arrow shows which way to follow a route in 2D and 3D, even when the trail doubles back.
