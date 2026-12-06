@@ -149,7 +149,7 @@ function atlas.GetNavigationStatus()
     return status or locator.Status()
 end
 
-function atlas.UpdateNavigation(dungeon)
+function atlas.UpdateNavigation(dungeon, refresh)
     if not dungeon then
         if lastInstance then atlas.StopNavigation() end
         return
@@ -159,7 +159,7 @@ function atlas.UpdateNavigation(dungeon)
         lastInstance = dungeon.id
     end
     local now = GetTime()
-    if now >= nextDirect then
+    if refresh or now >= nextDirect then
         nextDirect = now + 0.10
         local index, x, y, method, nearby = directPosition(dungeon, nearbyTerrain or isRecovering(now))
         if index then

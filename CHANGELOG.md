@@ -1,3 +1,9 @@
+# 1.1.3
+
+- A one-time notice explains the dungeon coordinate restriction and links to the Windows companion.
+- Restored visible-minimap tracking through the companion in 2D and supported 3D views when the game withholds coordinates.
+- Refresh the floor hint when the minimap room changes and report the available position sources in `/dmpt probe`.
+
 # 1.1.2
 
 - The route selector switches between Upper and Lower Blackrock Spire in 2D and keeps the selected wing when you move between map views.

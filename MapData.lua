@@ -42,6 +42,7 @@ function atlas.GetDungeon(id)
         isRaid = atlas.raidInstances[id] == true,
         levels = guide.levels, finderLevel = guide.finderLevel,
         entrances = atlas.GetEntrances(id, guide.entrances), bossRoutes = guide.bosses or {},
+        preferMinimapRoom = id == 289,
     }
     if id == 109 and atlas.temple then
         local temple = atlas.temple

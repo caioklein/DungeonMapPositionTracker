@@ -93,29 +93,39 @@ local function floorForMap(dungeon, mapID)
             end
         end
     end
-    if hasFiles then dungeon.floorByMap[mapID] = false end
+    -- The art can be unavailable while the client loads a new map.
+    if hasFiles and #fileIDs > 0 then dungeon.floorByMap[mapID] = false end
 end
 
-local function worldPosition(best, minimap)
-    local x, y, z, world = query(UnitPosition, "player")
-    x, y, z, world = atlas.Number(x), atlas.Number(y), atlas.Number(z), atlas.Number(world)
-    if x and y and world and (x ~= 0 or y ~= 0) then return x, y, z, world end
-    if not (C_Map and CreateVector2D) then return nil end
-    local mapID = best or minimap
+local function mapWorldPosition(mapID)
     local u, v = mapPosition(mapID)
-    if not u and minimap ~= mapID then
-        mapID = minimap
-        u, v = mapPosition(mapID)
-    end
-    if u then
-        local worldID, pos = query(C_Map.GetWorldPosFromMapPos, mapID, CreateVector2D(u, v))
-        x, y = vectorXY(pos)
-        world = atlas.Number(worldID)
-        if x and y and world and (x ~= 0 or y ~= 0) then return x, y, nil, world end
-    end
+    if not u then return end
+    local id, pos = query(C_Map.GetWorldPosFromMapPos, mapID, CreateVector2D(u, v))
+    local x, y = vectorXY(pos)
+    local world = atlas.Number(id)
+    if x and y and world and (x ~= 0 or y ~= 0) then return x, y, nil, world end
 end
 
-local function worldPoint(floor, x, y, z)
+local function unitWorldPosition()
+    local x, y, z, world = query(UnitPosition, "player")
+    local noCoordinates = readable(x) and readable(y) and x == nil and y == nil
+    return atlas.Number(x), atlas.Number(y), atlas.Number(z), atlas.Number(world), noCoordinates
+end
+
+local function worldPosition(best, minimap, instance)
+    local x, y, z, world = unitWorldPosition()
+    if x and y and world == instance and (x ~= 0 or y ~= 0) then
+        return x, y, z, "World coordinates"
+    end
+    if not (C_Map and CreateVector2D) then return nil end
+    x, y, z, world = mapWorldPosition(best)
+    if (not x or world ~= instance) and minimap ~= best then
+        x, y, z, world = mapWorldPosition(minimap)
+    end
+    if x and world == instance then return x, y, z, "Map API (world projection)" end
+end
+
+local function worldPoint(floor, x, y, z, registration)
     if floor.zRange and (not z or z < floor.zRange[1] or z > floor.zRange[2]) then return nil end
     if floor.world then
         -- north/west world coordinates at the upper-left and lower-right.
@@ -127,6 +137,13 @@ local function worldPoint(floor, x, y, z)
         local left, top, width = unpack(floor.yards)
         return (17066.666667 - y - left) / width,
             (17066.666667 - x - top) / (width * 668 / 1002)
+    end
+    if registration and registration.referenceArt and floor.referenceToMap then
+        local north, west, south, east = unpack(registration.world)
+        if north == south or west == east then return end
+        local u, v = (y - west) / (east - west), (x - north) / (south - north)
+        local a, b, c, d, e, f = unpack(floor.referenceToMap)
+        return a * u + b * v + c, d * u + e * v + f
     end
 end
 
@@ -157,14 +174,13 @@ function atlas.TerrainScore(registration, x, y, z, uncertainty, radius)
     return best
 end
 
-function atlas.SubzoneFloor(dungeon)
-    local subzone = atlas.Text(GetSubZoneText())
-    if not subzone or subzone == "" or subzone == dungeon.name then return nil end
+local function floorForName(dungeon, name)
+    if not name or name == "" or name == dungeon.name then return end
     local found
     for _, floor in ipairs(dungeon.floors) do
-        local match = subzone == floor.name
-        for _, name in ipairs(floor.subzones or {}) do match = match or subzone == name end
-        for _, name in ipairs(floor.routeSubzones or {}) do match = match or subzone == name end
+        local match = name == floor.name
+        for _, label in ipairs(floor.subzones or {}) do match = match or name == label end
+        for _, label in ipairs(floor.routeSubzones or {}) do match = match or name == label end
         if match then
             if found then return nil end
             found = floor
@@ -173,11 +189,38 @@ function atlas.SubzoneFloor(dungeon)
     return found
 end
 
-function atlas.SuggestFloor(dungeon)
-    local minimap = C_Minimap and atlas.Number(query(C_Minimap.GetUiMapID))
+local function roomLabels()
+    return atlas.Text(query(GetMinimapZoneText)), atlas.Text(query(GetSubZoneText))
+end
+
+local function roomFloor(dungeon, minimapRoom, subzone)
+    local minimap = floorForName(dungeon, minimapRoom)
+    local sub = floorForName(dungeon, subzone)
+    if minimap and (dungeon.preferMinimapRoom or not sub or minimap == sub) then
+        return minimap, minimapRoom
+    end
+    if not minimap then return sub, sub and subzone end
+end
+
+local function currentMapIDs()
     local best = C_Map and atlas.Number(query(C_Map.GetBestMapForUnit, "player"))
-    local first, second = floorForMap(dungeon, minimap), floorForMap(dungeon, best)
-    return atlas.SubzoneFloor(dungeon) or (not first or not second or first == second) and (first or second)
+    local minimap = C_Minimap and atlas.Number(query(C_Minimap.GetUiMapID))
+    return best, minimap
+end
+
+local function agreedFloor(first, second)
+    if not first or not second or first == second then return first or second end
+end
+
+local function suggestFloor(dungeon, best, minimap, minimapRoom, subzone)
+    local floor, room = roomFloor(dungeon, minimapRoom, subzone)
+    if floor then return floor, room end
+    return agreedFloor(floorForMap(dungeon, best), floorForMap(dungeon, minimap))
+end
+
+function atlas.SuggestFloor(dungeon)
+    local best, minimap = currentMapIDs()
+    return suggestFloor(dungeon, best, minimap, roomLabels())
 end
 
 local function terrainPosition(dungeon, wx, wy, z, radius)
@@ -201,40 +244,48 @@ local function terrainPosition(dungeon, wx, wy, z, radius)
 end
 
 function atlas.Position(dungeon, recovering)
-    local best = C_Map and atlas.Number(query(C_Map.GetBestMapForUnit, "player"))
-    local minimap = C_Minimap and atlas.Number(query(C_Minimap.GetUiMapID))
+    local best, minimap = currentMapIDs()
     local first, second = floorForMap(dungeon, best), floorForMap(dungeon, minimap)
-    local floor = first or second
-    if floor and not (first and second and first ~= second) then
-        local x, y = mapPosition(first and best or minimap)
-        if not x and first == second and best ~= minimap then x, y = mapPosition(minimap) end
-        local artX, artY = atlas.ArtPoint(floor, x, y)
-        if artX then return floor.index, artX, artY, "Map API" end
+    local named = roomFloor(dungeon, roomLabels())
+    local useReferenceMap = true
+    if dungeon.preferMinimapRoom and named then
+        -- Floor IDs can lag behind the room text during a stair transition.
+        if first and first ~= named then best, first, useReferenceMap = nil, nil, false end
+        if second and second ~= named then minimap, second, useReferenceMap = nil, nil, false end
     end
-
-    if not floor then
+    local floor = agreedFloor(first, second) or named
+    local function floorMapPoint(candidate)
+        local x, y
+        if candidate == first then x, y = mapPosition(best) end
+        if not x and candidate == second and (candidate ~= first or minimap ~= best) then
+            x, y = mapPosition(minimap)
+        end
+        local id = candidate.uiMapID or candidate.referenceMapID
+        if not x and useReferenceMap and id and id ~= best and id ~= minimap and floorForMap(dungeon, id) == candidate then
+            x, y = mapPosition(id)
+        end
+        return atlas.ArtPoint(candidate, x, y)
+    end
+    if floor then
+        local artX, artY = floorMapPoint(floor)
+        if artX then return floor.index, artX, artY, "Map API" end
+    elseif not first and not second then
         local matched, hitX, hitY
         for _, candidate in ipairs(dungeon.floors) do
-            local id = candidate.uiMapID or candidate.referenceMapID
-            if id and floorForMap(dungeon, id) == candidate then
-                local x, y = mapPosition(id)
-                if x then
-                    if matched then
-                        matched = nil
-                        break
-                    end
-                    matched, hitX, hitY = candidate, x, y
+            local x, y = floorMapPoint(candidate)
+            if x then
+                if matched then
+                    matched = nil
+                    break
                 end
+                matched, hitX, hitY = candidate, x, y
             end
         end
-        if matched then
-            local artX, artY = atlas.ArtPoint(matched, hitX, hitY)
-            if artX then return matched.index, artX, artY, "Map API" end
-        end
+        if matched then return matched.index, hitX, hitY, "Map API" end
     end
 
-    local wx, wy, z, world = worldPosition(best, minimap)
-    if wx and world == dungeon.id then
+    local wx, wy, z, source = worldPosition(best, minimap, dungeon.id)
+    if wx then
         if dungeon.terrainTracking then
             local index, x, y, method = terrainPosition(dungeon, wx, wy, z)
             if index then return index, x, y, method end
@@ -242,10 +293,11 @@ function atlas.Position(dungeon, recovering)
             return
         end
         local matched, hitX, hitY
-        local hint = (not first or not second or first == second) and floor or atlas.SubzoneFloor(dungeon)
+        local hint = named or floor
+        local registrations = atlas.calibration and atlas.calibration[dungeon.id]
         for _, candidate in ipairs(dungeon.floors) do
             if not hint or candidate == hint then
-                local x, y = worldPoint(candidate, wx, wy, z)
+                local x, y = worldPoint(candidate, wx, wy, z, registrations and registrations[candidate.index])
                 if onFloor(x, y) then
                     if matched then return nil end
                     matched, hitX, hitY = candidate, x, y
@@ -254,30 +306,36 @@ function atlas.Position(dungeon, recovering)
         end
         if matched then
             local artX, artY = atlas.ArtPoint(matched, hitX, hitY)
-            if artX then return matched.index, artX, artY, "World coordinates" end
+            if artX then return matched.index, artX, artY, source end
         end
     end
 end
 
 function atlas.Probe(dungeon, manual)
-    local best = C_Map and atlas.Number(query(C_Map.GetBestMapForUnit, "player"))
-    local mini = C_Minimap and atlas.Number(query(C_Minimap.GetUiMapID))
+    local best, mini = currentMapIDs()
+    local minimapRoom, subzone = roomLabels()
     local bestX, bestY = mapPosition(best)
     local miniX, miniY = mapPosition(mini)
-    local x, y, z, world = worldPosition(best, mini)
+    local x, y, z, world, noCoordinates = unitWorldPosition()
     local function coordinates(a, b, c)
         if not a or not b then return "unavailable" end
         return ("%.4f, %.4f%s"):format(a, b, c and (", %.4f"):format(c) or "")
     end
     local lines = {
-        ("Instance %s, subzone %s"):format(dungeon and dungeon.id or "none", atlas.Text(GetSubZoneText()) or "?"),
-        ("World %s: %s"):format(world or "?", coordinates(x, y, z)),
+        ("Instance %s, subzone %s"):format(dungeon and dungeon.id or "none", subzone ~= "" and subzone or "?"),
+        ("Minimap text: %s"):format(minimapRoom ~= "" and minimapRoom or "?"),
+        ("UnitPosition('player'), instance %s: %s"):format(world or "?",
+            noCoordinates and "no coordinates returned" or coordinates(x, y, z)),
         ("UI map %s: %s"):format(best or "?", coordinates(bestX, bestY)),
         ("Minimap UI map %s: %s"):format(mini or "?", coordinates(miniX, miniY)),
     }
     if dungeon then
         local index, artX, artY, source = atlas.Position(dungeon, manual)
+        local floor, room
+        if not index then floor, room = suggestFloor(dungeon, best, mini, minimapRoom, subzone) end
+        lines[#lines + 1] = "Position source: " .. (source or (floor and "floor hint only") or "unavailable")
         lines[#lines + 1] = index and ("Floor %d (%s): %s"):format(index, source, coordinates(artX, artY))
+            or floor and ("Floor hint: %s. Coordinates unavailable."):format(room or floor.name)
             or "No calibrated floor position"
     end
     return lines

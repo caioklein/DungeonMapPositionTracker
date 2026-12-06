@@ -1316,14 +1316,17 @@ end
 updateTracking = function()
     local previousTrack = trackedFloor
     local index, x, y, method
+    local hint
     if dungeon and visitID and dungeon.id == visitID then
         index, x, y, method = atlas.ViewPosition(baseDungeon, dungeon, manualFloor and floor and floor.index or nil, trackedFloor)
+        if not index then hint = atlas.SuggestFloor(baseDungeon) end
     end
     trackedFloor = index
     if previousTrack ~= trackedFloor then refreshBosses() end
     setEnabled(follow, visitID ~= nil and dungeon ~= nil)
-    if index and not manualFloor and (not floor or floor.index ~= index) then
-        renderFloor(index, progress.following and x, progress.following and y)
+    local selected = index or (hint and atlas.ViewFloor(dungeon, hint.index, lastSection))
+    if selected and not manualFloor and (not floor or floor.index ~= selected) then
+        renderFloor(selected, progress.following and x, progress.following and y)
     elseif index and progress.following and centerPlayerView(x, y) then
         layout()
     end
@@ -1692,8 +1695,10 @@ window:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt
     if elapsed >= 0.10 then
         updateTracking()
-        if visitID and not trackedFloor and not stackActive then
-            atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, Minimap)
+        if visitID and dungeon and not trackedFloor and (not stackActive or not dungeon.sectionView) then
+            if atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, Minimap, stackActive and stack) then
+                status:SetText("Companion tracking available   ·   Keep the minimap visible")
+            end
         else
             atlas.HideVisualBridge()
         end
@@ -1707,6 +1712,9 @@ bindingButton:EnableMouse(false)
 bindingButton:RegisterForClicks("AnyUp")
 bindingButton:SetScript("OnClick", toggle)
 local events = CreateFrame("Frame")
+local locationEvents = {
+    ZONE_CHANGED_NEW_AREA = true, ZONE_CHANGED = true, ZONE_CHANGED_INDOORS = true, MINIMAP_ZONE_CHANGED = true,
+}
 for _, event in ipairs({
     "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED",
     "ZONE_CHANGED_INDOORS", "UPDATE_BINDINGS", "PLAYER_REGEN_ENABLED", "UI_SCALE_CHANGED",
@@ -1714,6 +1722,7 @@ for _, event in ipairs({
 }) do
     events:RegisterEvent(event)
 end
+pcall(events.RegisterEvent, events, "MINIMAP_ZONE_CHANGED")
 
 local function updateBindings(id)
     if InCombatLockdown() then return end
@@ -1792,21 +1801,23 @@ events:SetScript("OnEvent", function(_, event, argument, ...)
     if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
         syncDefeated(id, event == "PLAYER_ENTERING_WORLD" and argument == true)
     end
-    if event == "PLAYER_ENTERING_WORLD" then createMinimapButton() end
+    if event == "PLAYER_ENTERING_WORLD" then
+        createMinimapButton()
+        atlas.ShowCompanionNotice()
+    end
     if window:IsShown() and visitID then
         if id ~= visitID or event == "PLAYER_ENTERING_WORLD" then
             window:Hide()
-        elseif dungeon and not manualFloor and not trackedFloor then
-            local suggested = atlas.SuggestFloor(baseDungeon)
-            local index = suggested and atlas.ViewFloor(dungeon, suggested.index, lastSection)
-            if index and (not floor or index ~= floor.index) then renderFloor(index) end
+        elseif dungeon and locationEvents[event] then
+            atlas.UpdateNavigation(baseDungeon, true)
+            updateTracking()
         end
     end
     if event == "UI_SCALE_CHANGED" and window:IsShown() then
         window:SetSize(math.min(1040, UIParent:GetWidth() * 0.94), math.min(680, UIParent:GetHeight() * 0.90))
         layoutTitle()
     end
-    updateBindings(id)
+    if event ~= "MINIMAP_ZONE_CHANGED" then updateBindings(id) end
 end)
 
 SLASH_DUNGEONATLAS1 = "/da"
@@ -1821,7 +1832,7 @@ SlashCmdList.DUNGEONATLAS = function(input)
         local map = baseDungeon and baseDungeon.id == id and baseDungeon or (id and atlas.GetDungeon(id))
         local selected = visitID == id and manualFloor and floor and (floor.page or floor.index)
         for _, line in ipairs(atlas.Probe(map or (id and { id = id, floors = {} }), selected)) do chat(line) end
-        if id then chat(atlas.NavigationLocator.Status()) end
+        if id then chat(atlas.NavigationLocator.Status(true)) end
     elseif command == "map" then
         local id = tonumber(argument)
         if id and atlas.GetDungeon(id) then

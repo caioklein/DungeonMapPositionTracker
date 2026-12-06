@@ -19,6 +19,19 @@ local function secret(value)
     return issecretvalue and issecretvalue(value)
 end
 
+local function readRangeResult(ok, ...)
+    if not ok or secret((...)) then return nil, "Navigation range is restricted" end
+    if select("#", ...) == 0 then return nil, "WoW provides no navigation distance here" end
+    return atlas.Number((...))
+end
+
+local function readRange()
+    if not (C_Navigation and type(C_Navigation.GetDistance) == "function") then
+        return nil, "Client navigation API unavailable"
+    end
+    return readRangeResult(pcall(C_Navigation.GetDistance))
+end
+
 local function pin()
     local kind, id = call(C_SuperTrack.GetSuperTrackedMapPin)
     return atlas.Number(kind), atlas.Number(id)
@@ -289,24 +302,23 @@ function locator.Update(dungeon, center)
     local state = context
     if not state or state.yielded then return end
     local now = GetTime()
+    if state.resume and now < state.resume then return end
     if state.node and not owns(state) then
         state.yielded, state.fix = true, nil
         message = "Navigation target changed. Reopen the map to resume."
         return
     end
-    local value = call(C_Navigation.GetDistance)
-    if secret(value) then
+    local range, unavailable = readRange()
+    if unavailable then
         if state.node then release(state) end
         state.node, state.fix, state.pending, state.readings = nil, nil, nil, {}
         state.resume = now + 0.5
-        message = "Navigation range is restricted"
+        message = unavailable
         return
     end
     if state.resume then
-        if now < state.resume then return end
         state.saved, state.resume = remember(), nil
     end
-    local range = atlas.Number(value)
     if state.pending then
         local age = now - state.switched
         local expected = Enum.SuperTrackingType and Enum.SuperTrackingType.MapPin
@@ -356,11 +368,15 @@ function locator.Fix()
     return fix.x + fix.vx * age, fix.y + fix.vy * age, fix.z, fix
 end
 
-function locator.Status()
+function locator.Status(probe)
     local x, y, z, fix = locator.Fix()
     if fix then
         return ("Navigation XYZ %.2f, %.2f, %.2f | %d ranges | residual %.2f yd | height ±%.1f yd")
             :format(x, y, z, fix.count, fix.rms, fix.zError)
+    end
+    if probe and not context then
+        local range, unavailable = readRange()
+        return unavailable or (range and "Navigation distance is readable") or "Navigation distance unavailable"
     end
     return message or "Waiting for a dungeon position"
 end

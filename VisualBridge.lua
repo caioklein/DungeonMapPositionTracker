@@ -82,7 +82,7 @@ function atlas.HideVisualBridge()
     end
 end
 
-function atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, nativeMap)
+function atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, nativeMap, stack)
     if not (dungeon and floor and floor.visual
         and nativeMap and nativeMap:IsVisible()) then
         atlas.HideVisualBridge()
@@ -100,6 +100,24 @@ function atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, nativeMa
     if floor.referenceToMap then
         local g, h, i, j, k, l = unpack(floor.referenceToMap)
         a, b, c, d, e, f = a*g+b*j, a*h+b*k, a*i+b*l+c, d*g+e*j, d*h+e*k, d*i+e*l+f
+    end
+    if stack then
+        -- Express positions on the tilted artwork as points in the canvas.
+        local x0, y0 = stack:Project(floor.index, c, f)
+        if not x0 then
+            atlas.HideVisualBridge()
+            return
+        end
+        local x1, y1 = stack:Project(floor.index, a + c, d + f)
+        local x2, y2 = stack:Project(floor.index, b + c, e + f)
+        local w, h = canvas:GetWidth(), canvas:GetHeight()
+        if w <= 0 or h <= 0 then
+            atlas.HideVisualBridge()
+            return
+        end
+        a, b, c = (x1 - x0) / w, (x2 - x0) / w, x0 / w
+        d, e, f = (y1 - y0) / h, (y2 - y0) / h, y0 / h
+        page = canvas
     end
     if not (numbers(data, bounds(page)) and numbers(data, bounds(canvas)) and numbers(data, bounds(nativeMap))
         and numbers(data, a, b, c, d, e, f)) then
@@ -139,4 +157,5 @@ function atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, nativeMa
         last = signature
     end
     frame:Show()
+    return true
 end

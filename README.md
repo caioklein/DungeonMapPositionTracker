@@ -56,6 +56,8 @@ Camelas WoW Companion can still match the minimap against known terrain in **Par
 
 ## Coverage and live position
 
+When the client withholds dungeon coordinates, open [Dungeon Map Companion Tracker](https://github.com/caioklein/Dungeon-Map-Companion-Tracker/releases/latest) and enable dungeon tracking. Keep the WoW minimap visible, use Windowed or Windowed (Fullscreen), and open this addon with `/dmpt`. The desktop app matches the visible minimap and draws the player marker over the dungeon map. The marker works in 2D and on 3D views that share the same registered floor artwork. Select the current floor if the game does not identify it automatically.
+
 The catalog has 34 instances. The 3D view has 106 floor and area layers. Classic dungeons use Blizzard's in-client parchment textures in 2D. The existing hand-painted maps are by Santiago Reyes. Ataal'Byzal and Alcaz Prison have parchment plans drawn from the installed game's terrain. Ruins of Lordaeron also includes Blizzard's Undercity map as an entrance reference. OpenMap is optional and is only consulted for compatibility when switching to the regular World Map.
 
 Every page is available in 3D. Some floor shapes come from the dungeon's collision geometry, some use registered native minimap terrain, and a few use the original artwork to restore missing passages. The build keeps a full parchment page when the available cutout would hide part of a route or an entrance. The vertical spacing of the layers is illustrative.
