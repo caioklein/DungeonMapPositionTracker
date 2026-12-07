@@ -1,3 +1,9 @@
+# 1.1.4
+
+- Restored companion-based tracking in Blackrock Depths. The companion matches your minimap against all 16 surveyed areas and projects the marker onto the 2D parchment or 3D stack.
+- Removed the six Dark Keeper routes from Blackrock Depths. Their encounter and loot entries are still available.
+- Added a **Quests** panel to 2D maps for players using Questie and QuestieDB. Verified objectives and turn-ins get map pins. Use `/dmpt questnotes` to find steps that need a location.
+
 # 1.1.3
 
 - A one-time notice explains the dungeon coordinate restriction and links to the Windows companion.

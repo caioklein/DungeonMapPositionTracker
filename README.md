@@ -22,6 +22,8 @@ Blue swirls mark dungeon entrances and green swirls mark raid entrances. Hover a
 
 The sidebar lists bosses across the dungeon and highlights the ones on your floor. Select a boss to open its floor and center on its skull. Confirmed boss kills dim that skull and its list entry for the current visit, including after `/reload`.
 
+With **Questie** and **QuestieDB** enabled, choose **Quests** in the 2D sidebar to see your active dungeon objectives and turn-ins. Click a quest step with a mapped location to jump to it. Steps labeled **Location unverified** stay in the list. Use `/dmpt questnotes` to print their quest and target IDs for future map updates.
+
 Use the route menu above the boss list in dungeons with alternate runs. It includes both Stratholme sides, all four Maraudon routes, the Scarlet Monastery and Dire Maul wings, and the Blackrock runs. The directions below it explain the next passage or encounter requirement.
 
 Right-click a boss skull or its name in the sidebar to see its drops. Hover an item to read its tooltip. Use **Mark as dead** at the bottom of the list to dim the boss, or **Undo dead mark** to reverse your mark. Marks made inside the dungeon last for that visit, including after `/reload`. Marks made while previewing a map stay with the preview for your current session.
@@ -36,7 +38,7 @@ The Guardian Balconies and the Hall of the Cursed have separate pages. The lower
 
 ### Blackrock Depths and Blackrock Spire
 
-In Blackrock Depths, **Full clear** visits the full encounter roster, including the Black Vault event and the rare Mold Foundry spawn. The route goes through the lower city from Incendius to Bael'Gar. Use the sidebar's route menu for the Emperor shortcut, the Molten Core approach, or the Dark Keeper named by the Vault. Hover the Ring of Law skull to see the possible opponents. Keep Princess Moira alive for the rescue quest.
+In Blackrock Depths, **Full clear** visits the main encounters, including the Black Vault event and the rare Mold Foundry spawn. The route goes through the lower city from Incendius to Bael'Gar. Use the sidebar's route menu for the lower dungeon, the Emperor shortcut, or the Molten Core approach. Read the Vault nameplate to identify the active Dark Keeper. Hover the Ring of Law skull to see the possible opponents. Keep Princess Moira alive for the rescue quest.
 
 Blackrock Spire begins at the shared entrance. Follow the left ramp to the locked Upper door or the right ramp into Lower. Each wing has its own 3D areas and route. Choose **Upper Spire** or **Lower Spire** in the sidebar to preview either branch.
 
@@ -56,7 +58,7 @@ Camelas WoW Companion can still match the minimap against known terrain in **Par
 
 ## Coverage and live position
 
-When the client withholds dungeon coordinates, open [Dungeon Map Companion Tracker](https://github.com/caioklein/Dungeon-Map-Companion-Tracker/releases/latest) and enable dungeon tracking. Keep the WoW minimap visible, use Windowed or Windowed (Fullscreen), and open this addon with `/dmpt`. The desktop app matches the visible minimap and draws the player marker over the dungeon map. The marker works in 2D and on 3D views that share the same registered floor artwork. Select the current floor if the game does not identify it automatically.
+When the client withholds dungeon coordinates, open [Dungeon Map Companion Tracker](https://github.com/caioklein/Dungeon-Map-Companion-Tracker/releases/latest) and enable dungeon tracking. Keep the WoW minimap visible, use Windowed or Windowed (Fullscreen), and open this addon with `/dmpt`. The desktop app matches the visible minimap and draws the player marker over the dungeon map. The marker works in both Blackrock Depths views with Dungeon Map Companion Tracker 1.0.1 or Camelas WoW Companion 1.1.1. Other 3D views use it when they share the same registered floor artwork. Select the current floor if the game does not identify it automatically.
 
 The catalog has 34 instances. The 3D view has 106 floor and area layers. Classic dungeons use Blizzard's in-client parchment textures in 2D. The existing hand-painted maps are by Santiago Reyes. Ataal'Byzal and Alcaz Prison have parchment plans drawn from the installed game's terrain. Ruins of Lordaeron also includes Blizzard's Undercity map as an entrance reference. OpenMap is optional and is only consulted for compatibility when switching to the regular World Map.
 

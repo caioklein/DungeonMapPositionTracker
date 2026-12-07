@@ -273,7 +273,7 @@ local routeSegments, defeated, manualDefeated, previewDefeated = {}, {}, {}, {}
 local routeVisible = false
 local routeTarget, routeChoice, lastSection
 local updateTracking, renderFloor, selectFloor, switchView
-local refreshBosses, lootPane, lootBoss
+local refreshBosses, lootPane, lootBoss, questPane
 local lastVisit, lastFloor
 local stackActive, stackAvailable
 local follow
@@ -451,6 +451,7 @@ local function layout()
     for _, pin in ipairs(guardPins) do
         if pin:IsShown() then placePoint(pin, pin.x, pin.y) end
     end
+    questPane:PlacePins()
     if player:IsShown() then placePoint(player, player.x, player.y) end
     placeRoute(mapWidth, mapHeight)
 end
@@ -921,7 +922,9 @@ local function layoutSidebar()
     lootPane:SetPoint("BOTTOMRIGHT", sidebar, "BOTTOMRIGHT", -12, 7)
     lootPane:SetShown(showLoot)
     bossHeading:SetShown(not showLoot)
-    bossScroll:SetShown(not showLoot)
+    local questToggle = not showLoot and not stackActive and floor ~= nil and Questie and Questie.API
+    local showQuests = questToggle and questPane.enabled
+    bossScroll:SetShown(not showLoot and not showQuests)
     if runButton:IsShown() then top = top - 36 end
     local directions = not showLoot and routeDirections()
     guideCard:SetShown(directions and true or false)
@@ -933,8 +936,19 @@ local function layoutSidebar()
     guideCard:ClearAllPoints()
     guideCard:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 10, top)
     guideCard:SetPoint("TOPRIGHT", sidebar, "TOPRIGHT", -10, top)
-    bossHeading:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 12, top - (guideCard:IsShown() and guideCard:GetHeight() + 11 or 0))
+    local headingTop = top - (guideCard:IsShown() and guideCard:GetHeight() + 11 or 0)
+    bossHeading:SetPoint("TOPLEFT", sidebar, "TOPLEFT", 12, headingTop)
+    bossHeading:SetText(floor and (showQuests and "Dungeon quests"
+        or (#encounterNames > 0 and "Dungeon bosses" or questToggle and "Dungeon bosses" or "No boss locations recorded")) or "")
+    questPane.button:ClearAllPoints()
+    questPane.button:SetPoint("TOPRIGHT", sidebar, "TOPRIGHT", -12, headingTop + 3)
+    questPane.button:SetShown(questToggle and true or false)
+    questPane.button.label:SetText(showQuests and "Bosses" or "Quests")
+    questPane:Show(showQuests and true or false, dungeon, floor)
 end
+
+questPane = atlas.NewQuestPane(sidebar, bossHeading, page, button, label, layoutSidebar,
+    function(index, x, y) selectFloor(index, x, y) end, chat)
 
 local function manualMarks()
     if visitID then return manualDefeated end
@@ -1148,7 +1162,6 @@ renderFloor = function(index, landingX, landingY)
     local labelName = dungeon and dungeon.sectionView and "Area" or "Floor"
     floorButton.label:SetText(floor and #dungeon.floors > 1 and ("%s %d"):format(labelName, index) or labelName)
     setEnabled(reset, hasArt and true or false)
-    bossHeading:SetText(floor and "Dungeon bosses" or "")
     floorLabel:SetText(floor and (#dungeon.floors > 1 and
         ("%s   ·   %d / %d"):format(floor.name, index, #dungeon.floors)
         or (floor.name ~= dungeon.name and floor.name or "")) or "")
@@ -1208,10 +1221,6 @@ renderFloor = function(index, landingX, landingY)
 
     if not stackActive then showParchment(page, floor) end
 
-    local preset = currentRoute()
-    if #encounterNames == 0 then
-        bossHeading:SetText("No boss locations recorded")
-    end
     local pinCount = 0
     for rowIndex, name in ipairs(encounterNames) do
         local encounter = encounterIndex[name]
@@ -1223,7 +1232,7 @@ renderFloor = function(index, landingX, landingY)
         row.pin = nil
         row.label:SetText(name)
         row:Show()
-        if x and (not name:match("^Dark Keeper ") or (preset and preset.name == name) or routeTarget == name) then
+        if x and not name:match("^Dark Keeper ") then
             pinCount = pinCount + 1
             local pin = pinAt(pinCount)
             pin.x, pin.y, pin.bossName = x, y, name
@@ -1695,7 +1704,8 @@ window:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt
     if elapsed >= 0.10 then
         updateTracking()
-        if visitID and dungeon and not trackedFloor and (not stackActive or not dungeon.sectionView) then
+        if questPane.dirty and questPane.scroll:IsShown() then layoutSidebar() end
+        if visitID and dungeon and not trackedFloor and (not stackActive or not dungeon.sectionView or dungeon.id == 230) then
             if atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, Minimap, stackActive and stack) then
                 status:SetText("Companion tracking available   ·   Keep the minimap visible")
             end
@@ -1844,7 +1854,9 @@ SlashCmdList.DUNGEONATLAS = function(input)
         DungeonAtlasDB.bindMap = argument == "on"
         updateBindings(currentInstance())
         chat(argument == "on" and "World-map binding enabled in instances." or "World-map binding disabled.")
+    elseif command == "questnotes" then
+        questPane:Notes(baseDungeon)
     else
-        chat("/da · toggle   /da probe · positioning   /da map <ID> · preview   /da bind on|off")
+        chat("/da · toggle   /da probe · positioning   /da map <ID> · preview   /da bind on|off   /da questnotes")
     end
 end

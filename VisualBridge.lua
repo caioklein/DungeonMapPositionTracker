@@ -8,6 +8,7 @@ local palette = {
 }
 local bytes, columns, rows = 44, 23, 9
 local cellWidth, cellHeight = 3, 2
+local indoorRadius = { 150, 120, 90, 60, 40, 25 }
 local frame, cells, last
 local previousRotation
 
@@ -82,6 +83,21 @@ function atlas.HideVisualBridge()
     end
 end
 
+local function surveyTransform(floor, stack)
+    local survey = atlas.surveys[230]
+    local n, w, s, e = unpack(survey.common)
+    if stack then
+        local x0, y0 = stack:Project(floor.index, 0, 0)
+        local x1, y1 = stack:Project(floor.index, 1, 0)
+        local x2, y2 = stack:Project(floor.index, 0, 1)
+        if not (x0 and x1 and x2) then return end
+        return x1 - x0, x2 - x0, x0, y1 - y0, y2 - y0, y0
+    end
+    local pn, pw, ps, pe = unpack(floor.world)
+    return (e - w) / (pe - pw), 0, (w - pw) / (pe - pw),
+        0, (s - n) / (ps - pn), (n - pn) / (ps - pn)
+end
+
 function atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, nativeMap, stack)
     if not (dungeon and floor and floor.visual
         and nativeMap and nativeMap:IsVisible()) then
@@ -89,37 +105,50 @@ function atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, nativeMa
         return
     end
 
-    local data = { 1 }
+    -- BRD search references use the same world rectangle as the surveyed stack.
+    local surveyed = dungeon.id == 230
+    local data = { surveyed and 2 or 1 }
     word(data, dungeon.id)
-    data[#data + 1] = floor.index
-    local a, b, c, d, e, f = atlas.ArtTransform(floor)
+    local view = floor.index
+    if surveyed and stack then view = view + 128 + (stack:OtherOpacity() > 0 and 64 or 0) end
+    data[#data + 1] = view
+    local a, b, c, d, e, f
+    if surveyed then
+        a, b, c, d, e, f = surveyTransform(floor, stack)
+    else
+        a, b, c, d, e, f = atlas.ArtTransform(floor)
+    end
     if not a then
         atlas.HideVisualBridge()
         return
     end
-    if floor.referenceToMap then
+    if not surveyed and floor.referenceToMap then
         local g, h, i, j, k, l = unpack(floor.referenceToMap)
         a, b, c, d, e, f = a*g+b*j, a*h+b*k, a*i+b*l+c, d*g+e*j, d*h+e*k, d*i+e*l+f
     end
     if stack then
-        -- Express positions on the tilted artwork as points in the canvas.
-        local x0, y0 = stack:Project(floor.index, c, f)
-        if not x0 then
-            atlas.HideVisualBridge()
-            return
+        if not surveyed then
+            -- Express positions on the tilted artwork as points in the canvas.
+            local x0, y0 = stack:Project(floor.index, c, f)
+            if not x0 then
+                atlas.HideVisualBridge()
+                return
+            end
+            local x1, y1 = stack:Project(floor.index, a + c, d + f)
+            local x2, y2 = stack:Project(floor.index, b + c, e + f)
+            a, b, c, d, e, f = x1 - x0, x2 - x0, x0, y1 - y0, y2 - y0, y0
         end
-        local x1, y1 = stack:Project(floor.index, a + c, d + f)
-        local x2, y2 = stack:Project(floor.index, b + c, e + f)
         local w, h = canvas:GetWidth(), canvas:GetHeight()
         if w <= 0 or h <= 0 then
             atlas.HideVisualBridge()
             return
         end
-        a, b, c = (x1 - x0) / w, (x2 - x0) / w, x0 / w
-        d, e, f = (y1 - y0) / h, (y2 - y0) / h, y0 / h
-        page = canvas
+        a, b, c, d, e, f = a / w, b / w, c / w, d / h, e / h, f / h
     end
-    if not (numbers(data, bounds(page)) and numbers(data, bounds(canvas)) and numbers(data, bounds(nativeMap))
+    -- A surveyed 3D page is the canvas. Use its redundant bounds to send level spacing.
+    local wrotePage = surveyed and stack and numbers(data, 0, stack.spacing * stack.layout.scale / canvas:GetHeight(), 0, 0)
+    if not ((wrotePage or numbers(data, bounds(stack and canvas or page)))
+        and numbers(data, bounds(canvas)) and numbers(data, bounds(nativeMap))
         and numbers(data, a, b, c, d, e, f)) then
         atlas.HideVisualBridge()
         return
@@ -128,6 +157,10 @@ function atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, nativeMa
     if C_Minimap and C_Minimap.GetViewRadius then
         local ok, value = pcall(C_Minimap.GetViewRadius)
         if ok then radius = atlas.Number(value) or 0 end
+    end
+    if surveyed and radius <= 0 and nativeMap.GetZoom then
+        local zoom = atlas.Number(nativeMap:GetZoom())
+        radius = zoom and indoorRadius[zoom + 1] or 0
     end
     word(data, math.max(0, math.min(65535, math.floor(radius * 16 + 0.5))))
     if #data ~= bytes - 2 then
