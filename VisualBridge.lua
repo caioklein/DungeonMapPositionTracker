@@ -9,6 +9,7 @@ local palette = {
 local bytes, columns, rows = 44, 23, 9
 local cellWidth, cellHeight = 3, 2
 local indoorRadius = { 150, 120, 90, 60, 40, 25 }
+local outdoorRadius = { 700 / 3, 200, 500 / 3, 400 / 3, 100, 200 / 3 }
 local frame, cells, last
 local previousRotation
 
@@ -83,9 +84,8 @@ function atlas.HideVisualBridge()
     end
 end
 
-local function surveyTransform(floor, stack)
-    local survey = atlas.surveys[230]
-    local n, w, s, e = unpack(survey.common)
+local function surveyTransform(bounds, floor, stack)
+    local n, w, s, e = unpack(bounds)
     if stack then
         local x0, y0 = stack:Project(floor.index, 0, 0)
         local x1, y1 = stack:Project(floor.index, 1, 0)
@@ -93,20 +93,51 @@ local function surveyTransform(floor, stack)
         if not (x0 and x1 and x2) then return end
         return x1 - x0, x2 - x0, x0, y1 - y0, y2 - y0, y0
     end
-    local pn, pw, ps, pe = unpack(floor.world)
+    local pn, pw, ps, pe = unpack(floor.world or bounds)
     return (e - w) / (pe - pw), 0, (w - pw) / (pe - pw),
         0, (s - n) / (ps - pn), (n - pn) / (ps - pn)
 end
 
+local function minimapRadius(nativeMap)
+    if C_Minimap and C_Minimap.GetViewRadius then
+        local ok, value = pcall(C_Minimap.GetViewRadius)
+        local radius = ok and atlas.Number(value)
+        if radius and radius > 0 then return radius end
+    end
+    local zoom = nativeMap.GetZoom and atlas.Number(nativeMap:GetZoom())
+    if not zoom or not indoorRadius[zoom + 1] then return 0 end
+
+    -- When the saved zoom levels differ, the current zoom identifies the
+    -- active minimap scale without changing the player's zoom setting.
+    local getCVar = C_CVar and C_CVar.GetCVar or GetCVar
+    if getCVar then
+        local okOutdoor, outdoor = pcall(getCVar, "minimapZoom")
+        local okIndoor, indoor = pcall(getCVar, "minimapInsideZoom")
+        outdoor = okOutdoor and tonumber(atlas.Text(outdoor))
+        indoor = okIndoor and tonumber(atlas.Text(indoor))
+        if outdoor and indoor and outdoor ~= indoor then
+            if zoom == outdoor then return outdoorRadius[zoom + 1] end
+            if zoom == indoor then return indoorRadius[zoom + 1] end
+        end
+    end
+    if IsOutdoors then
+        local ok, outdoors = pcall(IsOutdoors)
+        if ok and not (issecretvalue and issecretvalue(outdoors)) and outdoors == true then
+            return outdoorRadius[zoom + 1]
+        end
+    end
+    return indoorRadius[zoom + 1]
+end
+
 function atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, nativeMap, stack)
-    if not (dungeon and floor and floor.visual
+    if not (dungeon and floor and (floor.visual or dungeon.visualSurvey)
         and nativeMap and nativeMap:IsVisible()) then
         atlas.HideVisualBridge()
         return
     end
 
-    -- BRD search references use the same world rectangle as the surveyed stack.
-    local surveyed = dungeon.id == 230
+    -- Surveyed references use the same world rectangle as the 3D floor stack.
+    local surveyed = dungeon.visualSurvey
     local data = { surveyed and 2 or 1 }
     word(data, dungeon.id)
     local view = floor.index
@@ -114,7 +145,7 @@ function atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, nativeMa
     data[#data + 1] = view
     local a, b, c, d, e, f
     if surveyed then
-        a, b, c, d, e, f = surveyTransform(floor, stack)
+        a, b, c, d, e, f = surveyTransform(surveyed, floor, stack)
     else
         a, b, c, d, e, f = atlas.ArtTransform(floor)
     end
@@ -153,15 +184,7 @@ function atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, nativeMa
         atlas.HideVisualBridge()
         return
     end
-    local radius = 0
-    if C_Minimap and C_Minimap.GetViewRadius then
-        local ok, value = pcall(C_Minimap.GetViewRadius)
-        if ok then radius = atlas.Number(value) or 0 end
-    end
-    if surveyed and radius <= 0 and nativeMap.GetZoom then
-        local zoom = atlas.Number(nativeMap:GetZoom())
-        radius = zoom and indoorRadius[zoom + 1] or 0
-    end
+    local radius = minimapRadius(nativeMap)
     word(data, math.max(0, math.min(65535, math.floor(radius * 16 + 0.5))))
     if #data ~= bytes - 2 then
         atlas.HideVisualBridge()

@@ -32,7 +32,7 @@ The list uses WoW Forever drop records first. Classic raid drops appear with a *
 
 ### Sunken Temple
 
-Open Sunken Temple from the dungeon list or enter `/dmpt map 109`. **Guardian route** and Jammal'an's skull both show the route through the six troll balconies. Take the northwest spiral from the entrance landing and clear the six numbered stops around the upper ring. Retrace your steps to the landing, then take the east spiral to Jammal'an. Each labeled stair marker names the destination when hovered and opens it when clicked.
+Open Sunken Temple from the dungeon list or enter `/dmpt map 109`. **Guardian route** and Jammal'an's skull both show the route through the six troll balconies. Follow the blue line up the northwest spiral and clear the six numbered stops. After the sixth guardian, follow the gold line back to the landing and take the east spiral to Jammal'an. Each labeled stair marker names the destination when hovered and opens it when clicked.
 
 The Guardian Balconies and the Hall of the Cursed have separate pages. The lower Hall of Serpents and Pit of Refuse cover the optional statue puzzle and Atal'alarion. The guardian numbers label physical stops around the ring.
 
@@ -66,7 +66,7 @@ Every page is available in 3D. Some floor shapes come from the dungeon's collisi
 
 Wailing Caverns includes the eastern Winding Chasm in 3D. Its 2D view shows Blizzard's parchment. Scholomance uses Blizzard's original layout tiles. Check **Route** tooltips for floors that need more in-game verification.
 
-Sunken Temple uses the addon's in-game tracking for the six new pages. The Windows companion's older Sunken Temple preview still shows the original single page.
+The companion can also track the six surveyed floors in Sunken Temple. Its standalone map preview shows the original parchment.
 
 ## Replace a floor plan
 

@@ -333,7 +333,7 @@ function atlas.ApplyRoutePresets(base)
         local altar = base.bossRoutes["Atal'alarion"]
         view.routes = {
             { name = "Temple route", start = base.entryFloor },
-            { name = "Guardian circuit", start = base.entryFloor, steps = { unpack(guardian, 2) },
+            { name = "Guardian circuit", start = base.entryFloor, steps = { unpack(guardian, 2) }, guardian = true,
                 notes = "Clear the six Guardian Balconies, then return to the landing and follow the east spiral to Jammal'an." },
             { name = "Statue puzzle", start = base.entryFloor, steps = { unpack(altar, 2) },
                 notes = "Use the lower altar, complete the statue puzzle, then descend to Atal'alarion." },

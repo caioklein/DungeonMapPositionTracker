@@ -1,3 +1,10 @@
+# 1.1.5
+
+- Live companion tracking now uses the shared zoom fix across all 34 supported instances. Updated companions support wide minimap zooms and can suggest a different floor when they recognize its terrain.
+- Added companion tracking for Blackrock Spire's 3D areas and Sunken Temple's six surveyed floors. Use Dungeon Map Companion Tracker 1.0.2 or Camelas WoW Companion 1.1.2 with this addon version.
+- In Sunken Temple, follow blue to the six Guardians and gold back toward Jammal'an. The entrance landing shows updated directions when you select the Guardian route.
+- Rounded route corners in 2D and 3D while keeping the original waypoints, stairs, and backtracks.
+
 # 1.1.4
 
 - Restored companion-based tracking in Blackrock Depths. The companion matches your minimap against all 16 surveyed areas and projects the marker onto the 2D parchment or 3D stack.

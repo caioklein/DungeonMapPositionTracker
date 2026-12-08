@@ -26,6 +26,7 @@ function atlas.MapView(base, in3D)
         view.bossRoutes, view.routes, view.entrances = records.bossRoutes, records.routes, records.entrances
         view.bossNotes = survey.bossNotes
         view.sectionView = in3D or nil
+        view.visualSurvey = survey.common
         view.entryFloor = in3D and 1 or base.entryFloor
     end
     for index, record in ipairs(records and records.floors or base.floors) do

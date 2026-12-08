@@ -48,7 +48,9 @@ function atlas.GetDungeon(id)
         local temple = atlas.temple
         dungeon.entryFloor, dungeon.entrances, dungeon.bossRoutes = temple.entryFloor, temple.entrances, temple.bossRoutes
         dungeon.guardianTarget, dungeon.guardianReturnStep = temple.guardianTarget, temple.guardianReturnStep
+        dungeon.guardianDescentStep = temple.guardianDescentStep
         dungeon.terrainTracking = true
+        dungeon.visualSurvey = temple.floors[1].world
         for index, page in ipairs(temple.floors) do
             local floor = {}
             for key, value in pairs(page) do floor[key] = value end

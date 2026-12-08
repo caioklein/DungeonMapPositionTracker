@@ -268,12 +268,12 @@ local progress = { zoom = 1, offsetX = 0, offsetY = 0 }
 local dungeon, baseDungeon, floor, trackedFloor, manualFloor, visitID
 local encounterIndex, encounterNames = {}, {}
 local browser, minimapButton
-local pins, rows, routeLines, transitions, entrances, guardPins = {}, {}, {}, {}, {}, {}
+local pins, rows, routeLines, transitions, entrances, guardPins = {}, {}, { {}, {} }, {}, {}, {}
 local routeSegments, defeated, manualDefeated, previewDefeated = {}, {}, {}, {}
 local routeVisible = false
 local routeTarget, routeChoice, lastSection
 local updateTracking, renderFloor, selectFloor, switchView
-local refreshBosses, lootPane, lootBoss, questPane
+local refreshBosses, lootPane, lootBoss, questPane, layoutSidebar
 local lastVisit, lastFloor
 local stackActive, stackAvailable
 local follow
@@ -361,7 +361,6 @@ local function placeRoute(width, height)
     if stackActive and not stack.layout then return end
     local host = stackActive and stack.root or page
     routeFlow.host = host
-    local visible = 0
     for _, segment in ipairs(routeSegments) do
         local x0, y0, x1, y1 = segment[1] * width, segment[2] * height, segment[3] * width, segment[4] * height
         if stackActive then
@@ -369,30 +368,43 @@ local function placeRoute(width, height)
             x1, y1 = stack:Project(segment.floor or floor.index, segment[3], segment[4])
         end
         segment.screenX0, segment.screenY0, segment.screenX1, segment.screenY1 = x0, y0, x1, y1
-        if not segment.shared then
-            visible = visible + 1
-            local path = routeLines[visible]
-            if not path then
-                local shadow = routeLayer:CreateLine(nil, "BORDER")
-                shadow:SetThickness(5)
-                shadow:SetColorTexture(0.20, 0.10, 0.038, 0.90)
-                local stroke = routeLayer:CreateLine(nil, "ARTWORK")
-                stroke:SetThickness(2.5)
-                stroke:SetColorTexture(1, 0.79, 0.32, 1)
-                path = { shadow, stroke }
-                routeLines[visible] = path
-            end
-            local alpha = stackActive and segment.floor ~= floor.index and (stack.opacity or 0.12) or 1
-            for _, line in ipairs(path) do
-                line:SetAlpha(alpha)
-                line:SetStartPoint("TOPLEFT", host, x0, -y0)
-                line:SetEndPoint("TOPLEFT", host, x1, -y1)
-                line:Show()
+    end
+    -- Paint the blue center over the wider gold stroke where the return
+    -- doubles back through the same stairs or corridors.
+    for pass, lines in ipairs(routeLines) do
+        local visible = 0
+        for _, segment in ipairs(routeSegments) do
+            local blue = segment.guardianLeg == "guardians"
+            if not segment.shared and blue == (pass == 2) then
+                visible = visible + 1
+                local path = lines[visible]
+                if not path then
+                    local shadow = routeLayer:CreateLine(nil, "BORDER")
+                    shadow:SetThickness(5)
+                    shadow:SetColorTexture(0.20, 0.10, 0.038, 0.90)
+                    local stroke = routeLayer:CreateLine(nil, blue and "OVERLAY" or "ARTWORK")
+                    path = { shadow, stroke }
+                    lines[visible] = path
+                end
+                local leg = segment.guardianLeg or "normal"
+                if path.leg ~= leg then
+                    path[2]:SetThickness(leg == "return" and 3.5 or 2.5)
+                    if blue then path[2]:SetColorTexture(0.43, 0.83, 1, 1)
+                    else path[2]:SetColorTexture(1, 0.79, 0.32, 1) end
+                    path.leg = leg
+                end
+                local alpha = stackActive and segment.floor ~= floor.index and (stack.opacity or 0.12) or 1
+                for _, line in ipairs(path) do
+                    line:SetAlpha(alpha)
+                    line:SetStartPoint("TOPLEFT", host, segment.screenX0, -segment.screenY0)
+                    line:SetEndPoint("TOPLEFT", host, segment.screenX1, -segment.screenY1)
+                    line:Show()
+                end
             end
         end
-    end
-    for index = visible + 1, #routeLines do
-        for _, line in ipairs(routeLines[index]) do line:Hide() end
+        for index = visible + 1, #lines do
+            for _, line in ipairs(lines[index]) do line:Hide() end
+        end
     end
     routeFlow:Advance(0)
 end
@@ -628,19 +640,21 @@ local function buildRouteSegments()
     routeSegments = {}
     if not floor then return end
     local paths = floor.paths or {}
-    local function addSegments(level, path, limit, xStop, yStop, xBoss, yBoss, sharedStart)
+    local function addSegments(level, path, limit, xStop, yStop, xBoss, yBoss, sharedStart, guardianLeg)
         local lastX, lastY
-        local function addPoint(x, y, shared)
+        local first = #routeSegments
+        local function addPoint(x, y, shared, rounding)
             local artX, artY = atlas.ArtPoint(level, x, y)
             if artX and lastX and (lastX ~= artX or lastY ~= artY) then
                 routeSegments[#routeSegments + 1] = {
                     lastX, lastY, artX, artY, floor = level.index, shared = shared,
+                    guardianLeg = guardianLeg, join = rounding and #routeSegments > first,
                 }
             end
             lastX, lastY = artX, artY
         end
         for index = 1, math.min(limit or #path, #path) do
-            addPoint(path[index][1], path[index][2], sharedStart and index <= sharedStart + 1)
+            addPoint(path[index][1], path[index][2], sharedStart and index <= sharedStart + 1, true)
         end
         if xStop then addPoint(xStop, yStop) end
         if xBoss then addPoint(xBoss, yBoss) end
@@ -648,7 +662,9 @@ local function buildRouteSegments()
     local target = routeTarget and bossPlan(routeTarget)
     local preset = currentRoute()
     local plan, first = target, 2
+    local guardian = target and routeTarget == dungeon.guardianTarget or not target and preset and preset.guardian
     if not plan and preset then plan, first = preset.steps, 1 end
+    local descent = guardian and dungeon.guardianDescentStep + first - 2
     if plan then
         for index = first, #plan do
             local step = plan[index]
@@ -656,7 +672,8 @@ local function buildRouteSegments()
             local path = level and level.paths and level.paths[step[2]]
             if path and (level == floor or stackActive and stack:Includes(level.index)) then
                 local sharedStart = level.sharedRouteSegments and level.sharedRouteSegments[step[2]]
-                addSegments(level, path, step[3], step[4], step[5], step[6], step[7], sharedStart)
+                local guardianLeg = descent and (index < descent and "guardians" or "return")
+                addSegments(level, path, step[3], step[4], step[5], step[6], step[7], sharedStart, guardianLeg)
             end
         end
     elseif floor.fullPaths then
@@ -664,6 +681,7 @@ local function buildRouteSegments()
     else
         for _, path in ipairs(paths) do addSegments(floor, path) end
     end
+    routeSegments = atlas.SmoothRoute(routeSegments, dungeon.floors)
     routeFlow:SetSegments(routeSegments, floor)
 end
 
@@ -689,6 +707,7 @@ local function showBossRoute(name)
     routeVisible = true
     buildRouteSegments()
     refreshRoute()
+    if floor and floor.guardianNote then layoutSidebar() end
 end
 
 local runChoices = {}
@@ -737,6 +756,7 @@ routeButton = button(window, "Route", 72, function()
     if routeTarget then
         routeTarget = nil
         buildRouteSegments()
+        if floor and floor.guardianNote then layoutSidebar() end
     else
         routeVisible = not routeVisible
     end
@@ -883,6 +903,9 @@ end
 local function routeDirections()
     if not floor then return end
     local route = currentRoute()
+    if floor.guardianNote and (routeTarget == dungeon.guardianTarget or not routeTarget and route and route.guardian) then
+        return floor.guardianNote
+    end
     if routeChoice and route and route.notes and route.start == floor.index then return route.notes end
     if floor.notes then return floor.notes end
     if route and route.notes then return route.notes end
@@ -906,7 +929,7 @@ local function routeDirections()
     return "Follow the gold route from the mapped entrance."
 end
 
-local function layoutSidebar()
+layoutSidebar = function()
     local showOpacity = stackActive and floor and #dungeon.floors > 1
     opacityPanel:SetShown(showOpacity and true or false)
     setEnabled(stairLinks, #stack.connections > 0)
@@ -1705,7 +1728,7 @@ window:SetScript("OnUpdate", function(_, dt)
     if elapsed >= 0.10 then
         updateTracking()
         if questPane.dirty and questPane.scroll:IsShown() then layoutSidebar() end
-        if visitID and dungeon and not trackedFloor and (not stackActive or not dungeon.sectionView or dungeon.id == 230) then
+        if visitID and dungeon and not trackedFloor then
             if atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, Minimap, stackActive and stack) then
                 status:SetText("Companion tracking available   ·   Keep the minimap visible")
             end
