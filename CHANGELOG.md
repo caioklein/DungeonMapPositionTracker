@@ -1,3 +1,7 @@
+# 1.1.6
+
+- This release pairs with Dungeon Map Companion Tracker 1.0.3 and Camelas WoW Companion 1.1.3. Both companions now recognize Scholomance's entrance minimap on floor 1 and place the Lower Blackrock Spire marker on the correct walkable area when the minimap shows overlapping terrain.
+
 # 1.1.5
 
 - Live companion tracking now uses the shared zoom fix across all 34 supported instances. Updated companions support wide minimap zooms and can suggest a different floor when they recognize its terrain.
