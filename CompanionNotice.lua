@@ -21,10 +21,10 @@ function atlas.ShowCompanionNotice()
     text:SetPoint("TOPLEFT", 26, -51)
     text:SetPoint("TOPRIGHT", -26, -51)
     text:SetJustifyH("LEFT")
-    text:SetText("Blizzard's API changes restrict access to live player coordinates inside dungeons. "
-        .. "This addon uses the coordinates WoW makes available.\n\n"
-        .. "To see a live marker when coordinates are unavailable, run Dungeon Map Companion Tracker on Windows. "
-        .. "It estimates your position from the visible minimap.")
+    text:SetText("Dungeon Map Position Tracker uses the map and navigation indicators the game makes available "
+        .. "to estimate your position inside dungeons. The marker may take a moment to appear, and some floors "
+        .. "may need to be selected manually.\n\n"
+        .. "The Windows companion is optional. It can also track from the visible minimap.")
 
     local link = CreateFrame("EditBox", nil, frame)
     link:SetPoint("BOTTOMLEFT", 26, 56)

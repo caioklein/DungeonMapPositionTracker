@@ -48,17 +48,18 @@ Blackrock Spire begins at the shared entrance. Follow the left ramp to the locke
 
 - `/da map 43` previews Wailing Caverns from anywhere. Use `/da map 36` for the Deadmines.
 - `/da probe` prints the current instance, coordinate sources, and the position projected onto the floor plan. Run it twice after moving inside the instance to check whether the values change.
+- `/da estimate off` disables navigation indicator estimates. Use `/da estimate on` to turn them back on.
 - `/da bind off` gives the world-map key back to WoW. `/da bind on` restores the instance shortcut.
 
 ## Live tracking
 
-The addon tries WoW's player coordinates first. If those are unavailable, it estimates your position from distances to known flight nodes. Closing the map releases any navigation target used for tracking. When rooms overlap and the game cannot identify your floor, select it from the **Floor** menu or use a stair marker.
+**No companion app is required.** Open `/dmpt` inside a dungeon and hold the camera steady for a moment. The turquoise diamond shows your position on both the 2D and 3D maps. If the marker takes a while to appear, turn the camera and pause again.
 
-Camelas WoW Companion can still match the minimap against known terrain in **Parchment** view. Run it in WoW's Windowed or Windowed (Fullscreen) mode with the regular minimap visible.
+The addon estimates your position from where WoW displays known landmarks on its navigation indicator. The status line shows how confident the estimate is. If floors overlap, select your floor or click a stair marker. Closing the map releases the temporary navigation pin.
 
-## Coverage and live position
+If the addon can't locate you, [Dungeon Map Companion Tracker](https://github.com/caioklein/Dungeon-Map-Companion-Tracker/releases/latest) and Camelas WoW Companion can still match your minimap to the dungeon terrain. For this optional fallback, enable dungeon tracking in one app, keep your minimap visible, and use Windowed or Windowed (Fullscreen) mode.
 
-When the client withholds dungeon coordinates, open [Dungeon Map Companion Tracker](https://github.com/caioklein/Dungeon-Map-Companion-Tracker/releases/latest) and enable dungeon tracking. Keep the WoW minimap visible, use Windowed or Windowed (Fullscreen), and open this addon with `/dmpt`. The desktop app matches the visible minimap and draws the player marker over the dungeon map. The marker works in both Blackrock Depths views with Dungeon Map Companion Tracker 1.0.1 or Camelas WoW Companion 1.1.1. Other 3D views use it when they share the same registered floor artwork. Select the current floor if the game does not identify it automatically.
+## Coverage
 
 The catalog has 34 instances. The 3D view has 106 floor and area layers. Classic dungeons use Blizzard's in-client parchment textures in 2D. The existing hand-painted maps are by Santiago Reyes. Ataal'Byzal and Alcaz Prison have parchment plans drawn from the installed game's terrain. Ruins of Lordaeron also includes Blizzard's Undercity map as an entrance reference. OpenMap is optional and is only consulted for compatibility when switching to the regular World Map.
 

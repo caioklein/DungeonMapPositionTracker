@@ -1,9 +1,11 @@
 local _, atlas = ...
 local locator = atlas.NavigationLocator
+local indicator = atlas.IndicatorLocator
 local directPosition = atlas.Position
 local lastFloor, nextFloor, nextFloorSince, lastInstance
 local lastHeight, lastHeightError, lostSince, nearbyTerrain
 local direct, nextDirect = nil, 0
+local primary
 local status
 local RECOVERY_DELAY = 1
 
@@ -93,6 +95,15 @@ local function choose(dungeon, registrations, x, y, z, fix, manual, previousFloo
                     score = footprintScore(area.footprint, u, v) + relativeHeight(area, z, fix.zError)
                 end
                 if #dungeon.floors > 1 and not area.terrain then
+                    -- Check the final artwork as well as the coarser world
+                    -- mask. A corridor on one floor can be void on another.
+                    local plate=floor.stack
+                    if fix.confidence and plate and plate.hit and not atlas.surveys[dungeon.id] then
+                        local col,row=atlas.PlateCell(plate,px,py)
+                        if col and plate.hit:byte(row*atlas.stackGrid[1]+col+1)==49 then
+                            score=score+4
+                        end
+                    end
                     local roomDistance = routeDistance(floor, px, py)
                     score = score + math.max(0, 5 - math.sqrt(roomDistance) * 100)
                 end
@@ -140,13 +151,15 @@ end
 
 function atlas.StopNavigation()
     locator.Stop()
+    indicator.Stop()
     lastFloor, nextFloor, nextFloorSince, lastInstance = nil, nil, nil, nil
     lastHeight, lastHeightError, lostSince, nearbyTerrain = nil, nil, nil, nil
     direct, nextDirect, status = nil, 0, nil
+    primary = nil
 end
 
 function atlas.GetNavigationStatus()
-    return status or locator.Status()
+    return status or (primary and indicator.Status()) or locator.Status()
 end
 
 function atlas.UpdateNavigation(dungeon, refresh)
@@ -159,6 +172,23 @@ function atlas.UpdateNavigation(dungeon, refresh)
         lastInstance = dungeon.id
     end
     local now = GetTime()
+    local registrations = atlas.calibration[dungeon.id]
+    local usePins = registrations and indicator.Available() or false
+    -- Room labels may change several times on a stair. Keep observations
+    -- in the same world space and re-evaluate the floor against the new label.
+    if primary ~= usePins or (refresh and not usePins) then
+        locator.Stop()
+        indicator.Stop()
+        primary, direct, nextDirect, status = usePins, nil, 0, nil
+        nextFloor, nextFloorSince, lastHeight, lastHeightError = nil, nil, nil, nil
+    end
+    if primary then
+        indicator.Update(dungeon)
+        if indicator.Fix() then
+            direct, nextDirect = nil, 0
+            return
+        end
+    end
     if refresh or now >= nextDirect then
         nextDirect = now + 0.10
         local index, x, y, method, nearby = directPosition(dungeon, nearbyTerrain or isRecovering(now))
@@ -171,20 +201,26 @@ function atlas.UpdateNavigation(dungeon, refresh)
             direct = nil
         end
     end
-    local registrations = atlas.calibration[dungeon.id]
-    if not direct and registrations then locator.Update(dungeon, centerFor(dungeon, registrations)) end
+    if not primary and not direct and registrations then
+        locator.Update(dungeon, centerFor(dungeon, registrations))
+    end
+end
+
+function atlas.NavigationFix()
+    if primary then return indicator.Fix() end
+    return locator.Fix()
 end
 
 function atlas.Position(dungeon, manual)
     if lastInstance ~= dungeon.id then return directPosition(dungeon) end
     status = nil
-    if direct then return unpack(direct) end
-    local x, y, z, fix = locator.Fix()
+    local x, y, z, fix = atlas.NavigationFix()
+    if not x and direct then return unpack(direct) end
     local registrations = atlas.calibration[dungeon.id]
     if not registrations then return end
     local now = GetTime()
     if not x then
-        markLost(now, true)
+        markLost(now, not primary)
         return
     end
 
@@ -214,5 +250,9 @@ function atlas.Position(dungeon, manual)
     end
     lastFloor, nextFloor = result.index, nil
     lastHeight, lastHeightError = z, fix.zError
+    if primary then
+        local label = estimated and "Navigation estimate · floor uncertain" or "Navigation estimate"
+        return result.index, result.x, result.y, ("%s · %.0f%% confidence"):format(label, fix.confidence * 100)
+    end
     return result.index, result.x, result.y, estimated and "Navigation distance (floor estimated)" or "Navigation distance"
 end

@@ -82,6 +82,30 @@ local function project(bounds, north, east)
     return (east - w) / (e - w), (north - n) / (s - n)
 end
 
+-- Cache the two world-to-art basis vectors with the accepted floor. They
+-- transform both small steps and facing without rescoring all the floors.
+function atlas.MarkerBasis(base, view, index)
+    local survey=atlas.surveys[base.id]
+    local floor=base.floors[index]
+    local area=atlas.calibration[base.id][index]
+    local bounds
+    local a,b,c,d,e=1,0,0,0,1
+    if survey then
+        bounds=view.sectionView and survey.common or floor.world or survey.common
+    elseif area then
+        bounds=area.world
+        if area.referenceArt and floor.referenceToMap then
+            a,b,c,d,e=unpack(floor.referenceToMap)
+        else
+            a,b,c,d,e=atlas.ArtTransform(floor)
+        end
+    end
+    if not a or not bounds then return end
+    local ns,ew=bounds[3]-bounds[1],bounds[4]-bounds[2]
+    if ns==0 or ew==0 then return end
+    return b/ns,a/ew,e/ns,d/ew
+end
+
 local function sectionScore(plate, u, v, z, uncertainty)
     local x, y = atlas.PlateCell(plate, u, v)
     if not x then return end
@@ -111,8 +135,11 @@ function atlas.ViewPosition(base, view, manual, previous)
     local page, x, y, source = atlas.Position(base, manualPage)
     local survey = atlas.surveys[base.id]
     if not survey then return page, x, y, source end
-    local north, east, z, fix = atlas.NavigationLocator.Fix()
-    if not north or not z or not fix or fix.zError > 16 then
+    local north, east, z, fix = atlas.NavigationFix()
+    if north and fix and fix.confidence and fix.zError > 16 then
+        if not page then return end
+        z = nil
+    elseif not north or not z or not fix or fix.zError > 16 then
         local ok, a, b, c, instance = pcall(UnitPosition, "player")
         a, b, c, instance = atlas.Number(a), atlas.Number(b), atlas.Number(c), atlas.Number(instance)
         if ok and a and b and c and instance == base.id then
@@ -140,6 +167,9 @@ function atlas.ViewPosition(base, view, manual, previous)
     end
     if chosen then
         local method = source or (fix and "Navigation distance" or "World coordinates")
+        if fix and fix.confidence and not source then
+            method = ("Navigation estimate · %.0f%% confidence"):format(fix.confidence * 100)
+        end
         if view.sectionView then return chosen, u, v, method end
         local native = sections[chosen].page
         local a, b = project(base.floors[native].world or survey.common, north, east)

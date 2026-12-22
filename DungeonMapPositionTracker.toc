@@ -2,7 +2,7 @@
 ## Title: Dungeon Map Position Tracker
 ## Notes: Live 2D and 3D dungeon and raid maps with stair links, boss routes, and loot for World of Warcraft: Forever.
 ## Author: Caio Klein
-## Version: 1.1.6
+## Version: 1.1.7
 ## IconTexture: Interface\AddOns\DungeonMapPositionTracker\Media\CamelMapIcon
 ## X-Website: https://github.com/caioklein/DungeonMapPositionTracker
 ## SavedVariables: DungeonAtlasDB
@@ -22,10 +22,13 @@ Data\SurveyedMaps.lua
 MapOverrides.lua
 Position.lua
 Data\FlightNodes.lua
+Data\FixedPOI.lua
 Data\PositionCalibration.lua
 Data\SunkenTemple.lua
 Data\RoutePresets.lua
 NavigationLocator.lua
+IndicatorPose.lua
+IndicatorLocator.lua
 NavigationPosition.lua
 VisualBridge.lua
 MapSkin.lua

@@ -1345,7 +1345,21 @@ switchView = function(enabled)
     return index
 end
 
+-- The locator predicts motion each frame. Keep the expensive floor lookup
+-- on its normal timer, but move the diamond with the current camera and player.
+local function animateMarker(north,west,fix)
+    if not player.un then return end
+    local dn,dw=north-player.north,west-player.west
+    local x=player.originX+player.un*dn+player.uw*dw
+    local y=player.originY+player.vn*dn+player.vw*dw
+    if x<0 or x>1 or y<0 or y>1 then player:Hide() return end
+    player.x,player.y=x,y
+    placePoint(player,x,y)
+    player:SetAlpha(.35+.65*fix.confidence)
+end
+
 updateTracking = function()
+    player.liveFix=nil
     local previousTrack = trackedFloor
     local index, x, y, method
     local hint
@@ -1365,7 +1379,18 @@ updateTracking = function()
     if index and floor and (floor.index == index or stackActive and stack:OtherOpacity() > 0 and stack:Includes(index))
         and (floor.tiles or floor.texture) then
         player.x, player.y, player.stackFloor = x, y, index
-        placePoint(player, x, y)
+        local north,west,_,fix = atlas.IndicatorLocator.Fix()
+        if fix then
+            player.un,player.uw,player.vn,player.vw=atlas.MarkerBasis(baseDungeon,dungeon,index)
+        end
+        if fix and player.un then
+            player.liveFix,player.north,player.west=fix,north,west
+            player.originX,player.originY=x,y
+            animateMarker(north,west,fix)
+        else
+            placePoint(player, x, y)
+            player:SetAlpha(1)
+        end
         player:Show()
         status:SetText("Live position   ·   " .. method)
         status:SetTextColor(unpack(palette.live))
@@ -1725,17 +1750,18 @@ window:SetScript("OnUpdate", function(_, dt)
     if stackActive then stack:AdvanceLinks(dt) end
     if routeLayer:IsShown() then routeFlow:Advance(dt) end
     elapsed = elapsed + dt
-    if elapsed >= 0.10 then
+    local north,west,_,fix=atlas.IndicatorLocator.Fix()
+    if elapsed >= 0.10 or (player.liveFix and player.liveFix~=fix) then
         updateTracking()
         if questPane.dirty and questPane.scroll:IsShown() then layoutSidebar() end
         if visitID and dungeon and not trackedFloor then
-            if atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, Minimap, stackActive and stack) then
-                status:SetText("Companion tracking available   ·   Keep the minimap visible")
-            end
+            atlas.UpdateVisualBridge(window, dungeon, floor, page, canvas, Minimap, stackActive and stack)
         else
             atlas.HideVisualBridge()
         end
         elapsed = 0
+    elseif player.liveFix and player:IsShown() then
+        animateMarker(north,west,fix)
     end
 end)
 
@@ -1865,7 +1891,19 @@ SlashCmdList.DUNGEONATLAS = function(input)
         local map = baseDungeon and baseDungeon.id == id and baseDungeon or (id and atlas.GetDungeon(id))
         local selected = visitID == id and manualFloor and floor and (floor.page or floor.index)
         for _, line in ipairs(atlas.Probe(map or (id and { id = id, floors = {} }), selected)) do chat(line) end
-        if id then chat(atlas.NavigationLocator.Status(true)) end
+        if id then
+            chat(atlas.IndicatorLocator.Status())
+            chat(atlas.IndicatorLocator.Probe(id))
+            if not atlas.IndicatorLocator.Available() then chat(atlas.NavigationLocator.Status(true)) end
+        end
+    elseif command == "estimate" and (argument == "on" or argument == "off") then
+        DungeonAtlasDB.estimate = argument == "on"
+        atlas.StopNavigation()
+        if window:IsShown() and visitID then
+            atlas.UpdateNavigation(baseDungeon)
+            updateTracking()
+        end
+        chat("Navigation indicator estimation " .. argument)
     elseif command == "map" then
         local id = tonumber(argument)
         if id and atlas.GetDungeon(id) then

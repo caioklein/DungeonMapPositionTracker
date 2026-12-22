@@ -57,9 +57,8 @@ local function remember()
     }
 end
 
-local function release(state)
-    if not owns(state) then return end
-    local saved = state.saved
+locator.Remember = remember
+function locator.Restore(saved)
     if saved.kind and saved.id then
         call(C_SuperTrack.SetSuperTrackedMapPin, saved.kind, saved.id)
     else
@@ -80,6 +79,10 @@ local function release(state)
         and saved.contentType == current.contentType and saved.contentID == current.contentID then
         call(C_SuperTrack.SetSuperTrackedContent, saved.contentType, saved.contentID)
     end
+end
+
+local function release(state)
+    if owns(state) then locator.Restore(state.saved) end
 end
 
 function locator.Stop()

@@ -1,3 +1,10 @@
+# 1.1.7
+
+- Track your position in 2D and 3D without a companion app. Look for the turquoise diamond and the confidence estimate below the map.
+- Fixed a startup issue that could leave the map empty when WoW had no active navigation pin. Tracking can also share landmarks with another open map.
+- The marker keeps moving while you rotate the map or cross into another room. Floor selection now checks the walkable paths where floors overlap.
+- Use `/da estimate off` to disable position estimates and `/da estimate on` to turn them back on. The desktop companion remains optional.
+
 # 1.1.6
 
 - This release pairs with Dungeon Map Companion Tracker 1.0.3 and Camelas WoW Companion 1.1.3. Both companions now recognize Scholomance's entrance minimap on floor 1 and place the Lower Blackrock Spire marker on the correct walkable area when the minimap shows overlapping terrain.
