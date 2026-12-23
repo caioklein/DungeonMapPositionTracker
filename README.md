@@ -8,9 +8,9 @@ Dungeon Map Position Tracker is an addon for **World of Warcraft: Forever**. Bro
 2. Enable **Dungeon Map Position Tracker** on the character selection screen.
 3. Inside a dungeon or raid, open it with your world-map key or `/dmpt`. Escape closes it. If DungeonLens is also enabled, open this addon with `/dmpt`. The `/da` shortcut still works.
 
-Click the camel minimap button and choose **Dungeons** or **Raids** to browse the 34 supported instances. Type part of a name in the search box, choose a level range, or use both together. The highest Dungeon Finder unlock levels appear first. Click an entry to preview its map from anywhere. Drag the camel button around the minimap to move it.
+Click the camel minimap button and choose **Dungeons** or **Raids** to browse the 36 supported instances. Type part of a name in the search box, choose a level range, or use both together. The highest Dungeon Finder unlock levels appear first. Click an entry to preview its map from anywhere. Drag the camel button around the minimap to move it.
 
-Use the view menu to choose **2D** or **3D**. In 2D, you see the complete original parchment where the client provides it. In 3D, you see shaded walkable surfaces. Scroll to zoom toward the cursor, hold the left mouse button to pan in either view, and hold the right button to rotate in 3D. **Fit** returns to the overview. Use the fixed number buttons, the **Floor** or **Area** menu, or a passage marker to change sections. A passage click animates to the destination landing and preserves your zoom within its limits.
+Use the view menu to choose **2D** or **3D**. In 2D, you see the complete original parchment where the client provides it. In 3D, you see shaded surfaces with terrain detail from the parchment. Scroll to zoom toward the cursor, hold the left mouse button to pan in either view, and hold the right button to rotate in 3D. **Fit** returns to the overview. Use the fixed number buttons, the **Floor** or **Area** menu, or a passage marker to change sections. A passage click animates to the destination landing and preserves your zoom within its limits.
 
 In 3D, **Other floors** sets the visibility of every floor around the one you are viewing. At 0%, only the selected floor is visible. At 100%, the other floors use full opacity. The slider's setting is saved between sessions.
 
@@ -48,12 +48,12 @@ Blackrock Spire begins at the shared entrance. Follow the left ramp to the locke
 
 - `/da map 43` previews Wailing Caverns from anywhere. Use `/da map 36` for the Deadmines.
 - `/da probe` prints the current instance, coordinate sources, and the position projected onto the floor plan. Run it twice after moving inside the instance to check whether the values change.
-- `/da estimate off` disables navigation indicator estimates. Use `/da estimate on` to turn them back on.
+- `/da estimate off` pauses navigation estimates for this visit. Use `/da estimate on` to resume sooner.
 - `/da bind off` gives the world-map key back to WoW. `/da bind on` restores the instance shortcut.
 
 ## Live tracking
 
-**No companion app is required.** Open `/dmpt` inside a dungeon and hold the camera steady for a moment. The turquoise diamond shows your position on both the 2D and 3D maps. If the marker takes a while to appear, turn the camera and pause again.
+**Tracking turns on automatically when you enter a dungeon or raid.** No companion app is required. Open `/dmpt` inside a dungeon and hold the camera steady for a moment. The turquoise diamond shows your position on both the 2D and 3D maps. If the marker takes a while to appear, turn the camera and pause again.
 
 The addon estimates your position from where WoW displays known landmarks on its navigation indicator. The status line shows how confident the estimate is. If floors overlap, select your floor or click a stair marker. Closing the map releases the temporary navigation pin.
 
@@ -61,7 +61,9 @@ If the addon can't locate you, [Dungeon Map Companion Tracker](https://github.co
 
 ## Coverage
 
-The catalog has 34 instances. The 3D view has 106 floor and area layers. Classic dungeons use Blizzard's in-client parchment textures in 2D. The existing hand-painted maps are by Santiago Reyes. Ataal'Byzal and Alcaz Prison have parchment plans drawn from the installed game's terrain. Ruins of Lordaeron also includes Blizzard's Undercity map as an entrance reference. OpenMap is optional and is only consulted for compatibility when switching to the regular World Map.
+The catalog has 36 instances. The 3D view has 113 floor and area layers. Classic dungeons use Blizzard's in-client parchment textures in 2D. The existing hand-painted maps are by Santiago Reyes. Ataal'Byzal and Alcaz Prison have parchment plans drawn from the installed game's terrain. Ruins of Lordaeron also includes Blizzard's Undercity map as an entrance reference. OpenMap is optional and is only consulted for compatibility when switching to the regular World Map.
+
+**Hyjal Summit** has four maps and **The Barrow Deeps** has three. Open **Raids** from the camel button or preview them with `/da map 2981` and `/da map 3052`. Their routes and marker alignment are provisional. These seven pages use the in-game tracker only. The optional companion has no minimap references for them.
 
 Every page is available in 3D. Some floor shapes come from the dungeon's collision geometry, some use registered native minimap terrain, and a few use the original artwork to restore missing passages. The build keeps a full parchment page when the available cutout would hide part of a route or an entrance. The vertical spacing of the layers is illustrative.
 
@@ -93,5 +95,7 @@ The sample values illustrate the format. Each row gives the X and Y of a landmar
 ## Artwork and data credits
 
 The map footer credits the artwork on each floor. Santiago Reyes created the hand-painted maps for *Atlas de Azeroth: Forever* and made them available to addon projects under his published terms. Blizzard owns the underlying game artwork. The bundled OpenMap data tables are used under their included MIT license. [Santiago Reyes's artwork and usage terms](https://sreyesmaps.com/post/proyecto-atlas-de-azeroth-forever) · [OpenMap license](Data/LICENSE-OpenMap.txt)
+
+The two new raid maps use Santiago Reyes's paintings from the installed Forever Dungeon Journal. The journal provided encounter landmarks and map references. The 3D cutouts and suggested routes were built for this addon.
 
 Routes, transition data and minimap placements were adapted from Forever Dungeon Routes under its included MIT license. The Hall of Thanes route was checked against the dungeon walkthrough and aligned to the game terrain. [Forever Dungeon Routes](https://github.com/Checkov23/ForeverDungeonRoutes), [MIT license](Data/LICENSE-ForeverDungeonRoutes.txt), [Hall of Thanes walkthrough](https://wowforeverinfo.com/guides/hall-of-thanes/#the-route)

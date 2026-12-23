@@ -13,16 +13,17 @@ end
 local function clamp(v,a,b) return min(b,max(a,v)) end
 local function wrap(t) return (t+pi)%(2*pi)-pi end
 
-local function bounds(dungeon)
+local function bounds(dungeon,remote)
     local box={math.huge,math.huge,-math.huge,-math.huge,math.huge,-math.huge}
     local function band(z)
         box[5],box[6]=min(box[5],z*6),max(box[6],z*6+6)
     end
     for _,area in pairs(atlas.calibration[dungeon.id] or {}) do
         local b=area.world
-        if b then
+        if b and area.remote==remote then
             box[1],box[2]=min(box[1],b[1],b[3]),min(box[2],b[2],b[4])
             box[3],box[4]=max(box[3],b[1],b[3]),max(box[4],b[2],b[4])
+            box[7]=area.startHeight or box[7]
         end
         for level in pairs(area.terrain or {}) do band(level) end
     end
@@ -36,7 +37,7 @@ local function bounds(dungeon)
     end
     if box[1]>=box[3] or box[2]>=box[4] then return end
     if box[5]>box[6] then box[5],box[6]=-2400,2400 end
-    box[7]=(box[5]+box[6])/2
+    box[7]=box[7] or (box[5]+box[6])/2
     box[5],box[6]=box[5]-12,box[6]+12
     return box
 end
@@ -59,8 +60,11 @@ local function selectPins(s,cx,cy)
             if node[2]~=localTerrain[s.id] and dx*dx+dy*dy>=900^2 and not s.rejected[node] then
                 s.landmarks[kind][node[1]]=node
                 local angle=bearing(d-y,a-x)
+                -- From the Pinnacle all usable landmarks lie to the east.
+                -- Sample both near and far points across that narrower arc.
+                local sector=s.remote and math.floor(angle*20/pi+.5) or math.floor(angle*8/pi+.5)%16
                 candidates[#candidates+1]={node=node,kind=kind,angle=angle,
-                    range=(a-x)^2+(d-y)^2,sector=math.floor(angle*8/pi+.5)%16}
+                    range=(a-x)^2+(d-y)^2,sector=sector}
             end
         end
     end
@@ -69,11 +73,15 @@ local function selectPins(s,cx,cy)
     add(atlas.fixedPOI,types.AreaPOI)
     table.sort(candidates,function(a,b) return a.range<b.range end)
     for pass=1,2 do
+        if s.remote and pass==2 then
+            table.sort(candidates,function(a,b) return a.range>b.range end)
+            covered={}
+        end
         for _,entry in ipairs(candidates) do
             if #list>=20 then break end
             local n=entry.node
             local key=math.floor(n[3]).."/"..math.floor(n[4])
-            if not used[key] and (pass==2 or not covered[entry.sector]) then
+            if not used[key] and ((pass==2 and not s.remote) or not covered[entry.sector]) then
                 used[key],covered[entry.sector]=true,true
                 list[#list+1]=entry
             end
@@ -137,7 +145,7 @@ function indicator.Stop()
             samples=#context.samples,requests=context.requests}
         if p and GetTime()-p.when<.4 and context.doubt<3 then
             -- A search hint only. The next open must solve fresh observations.
-            recent={id=context.id,time=p.when,point={unpack(p,1,5)}}
+            recent={id=context.id,remote=context.remote,time=p.when,point={unpack(p,1,5)}}
         end
         release(context)
     end
@@ -403,6 +411,7 @@ local function solve(s,now)
         s.nextSolve=now+(prior and .1 or .5)
         if not prior then
             note=forward<2 and "Turn the camera around to find your position" or "Finding position · Hold camera steady"
+            if s.remote and forward<6 then note="Face the camera east and hold steady to find your position" end
         end
     end
     if s.job then
@@ -585,13 +594,23 @@ function indicator.Update(dungeon)
     if context and (not dungeon or dungeon.id~=context.id) then indicator.Stop() end
     if not dungeon or not indicator.Available() then return end
     local now=GetTime()
+    -- Teleport destinations can be thousands of yards outside the main map.
+    -- Split the search at that boundary and discard the old camera fit.
+    local areas=atlas.calibration[dungeon.id]
+    local remote=context and context.remote
+    if areas and areas[1] and areas[1].hasRemote and (not context or now>=context.checkRoom) then
+        local floor=atlas.SuggestFloor(dungeon)
+        remote=floor and areas[floor.index] and areas[floor.index].remote or nil
+        if context and context.remote~=remote then indicator.Stop() end
+        if context then context.checkRoom=now+.2 end
+    end
     if not context then
-        local box=bounds(dungeon)
+        local box=bounds(dungeon,remote)
         if not box then return end
         context={id=dungeon.id,dungeon=dungeon,box=box,rejected={},wait=2,quick=0,slow=0,requests=0,
-            before=now,interval=1/60,pace=7,resume=0,zoom=0}
+            before=now,interval=1/60,pace=7,resume=0,zoom=0,remote=remote,checkRoom=now+.2}
         clear(context)
-        if recent and recent.id==dungeon.id and now-recent.time<6 then context.hint=recent.point end
+        if recent and recent.id==dungeon.id and recent.remote==remote and now-recent.time<6 then context.hint=recent.point end
         recent=nil
         if not selectPins(context) then blocked(context,"Too few fixed navigation pins") end
     end

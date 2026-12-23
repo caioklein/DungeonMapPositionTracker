@@ -1,3 +1,10 @@
+# 1.1.8
+
+- Live tracking turns on automatically when you enter a dungeon or raid. Use `/da estimate off` to pause it for the current visit.
+- Added Hyjal Summit and The Barrow Deeps with seven floors, 22 boss markers, clickable floor links and suggested routes. The new routes and marker positions still need in-game verification.
+- Added parchment details to every 3D map so paths and landmarks are easier to see, especially in Zul'Farrak.
+- Removed the first-time welcome popup.
+
 # 1.1.7
 
 - Track your position in 2D and 3D without a companion app. Look for the turquoise diamond and the confidence estimate below the map.

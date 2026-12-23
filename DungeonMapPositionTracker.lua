@@ -1814,7 +1814,8 @@ local hallEncounterNames = {
 
 local function bossKilled(id, encounterID, encounterName)
     if not id then return end
-    local name = atlas.Text(encounterName)
+    local encounters = atlas.raidEncounterNames[id]
+    local name = encounters and encounters[atlas.Number(encounterID)] or atlas.Text(encounterName)
     if id == 3065 then
         name = hallEncounterNames[atlas.Number(encounterID)] or (name == "Infurnus" and "Magmatus" or name)
     end
@@ -1832,8 +1833,12 @@ local function bossKilled(id, encounterID, encounterName)
     end
 end
 
+-- /da estimate off is a temporary override for this visit. A room change
+-- within the same instance must not turn the estimator back on.
+local estimateVisit
 events:SetScript("OnEvent", function(_, event, argument, ...)
     if event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
+        estimateVisit = nil
         window:Hide()
         atlas.StopNavigation()
         return
@@ -1848,6 +1853,10 @@ events:SetScript("OnEvent", function(_, event, argument, ...)
     end
     if not DungeonAtlasDB or not DungeonAtlasCharacterDB then return end
     local id = currentInstance()
+    if event == "PLAYER_ENTERING_WORLD" or locationEvents[event] or event == "ADDON_LOADED" then
+        if id and id ~= estimateVisit then DungeonAtlasDB.estimate = true end
+        estimateVisit = id
+    end
     if id ~= lastVisit then lastVisit, lastFloor = nil, nil end
     if event == "BOSS_KILL" or event == "ENCOUNTER_END" then
         local name, _, _, success = ...
@@ -1862,7 +1871,6 @@ events:SetScript("OnEvent", function(_, event, argument, ...)
     end
     if event == "PLAYER_ENTERING_WORLD" then
         createMinimapButton()
-        atlas.ShowCompanionNotice()
     end
     if window:IsShown() and visitID then
         if id ~= visitID or event == "PLAYER_ENTERING_WORLD" then
@@ -1903,7 +1911,7 @@ SlashCmdList.DUNGEONATLAS = function(input)
             atlas.UpdateNavigation(baseDungeon)
             updateTracking()
         end
-        chat("Navigation indicator estimation " .. argument)
+        chat("Navigation indicator estimation " .. (argument == "off" and "off until the next instance" or "on"))
     elseif command == "map" then
         local id = tonumber(argument)
         if id and atlas.GetDungeon(id) then
